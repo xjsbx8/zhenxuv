@@ -1,0 +1,54 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>zhenxuv · 素材库</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101214;color:#f4f4f5;font:14px/1.6 system-ui,sans-serif}header,main{padding:0 4.5vw}header,.row,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{height:66px;border-bottom:1px solid #282b2e}header strong{font-size:21px;letter-spacing:-1px}header i{display:inline-block;width:18px;height:21px;background:#c6f681;clip-path:polygon(0 0,100% 0,34% 82%,100% 82%,100% 100%,0 100%,66% 18%,0 18%)}
+small,.muted{color:#a0a5ad}.end{margin-left:auto}h1{font-size:30px;margin:30px 0 5px}nav{margin:23px 0 18px;gap:8px}input,select,button{background:#1d2024;color:inherit;border:1px solid #34383f;border-radius:8px;padding:10px 13px;font:inherit}select,button{cursor:pointer}input{flex:1;min-width:214px}button:hover,select:hover,input:focus{border-color:#adcd80}button:focus-visible{outline:2px solid #c6f681}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(239px,100%),1fr));gap:16px;margin:15px 0 42px}.card{padding:0;overflow:hidden;text-align:left;border:1px solid #2c2e33;background:#191c1f;border-radius:12px}
+.pic{position:relative;background:#15191e;height:190px;display:grid;place-items:center}.pic img{width:100%;height:190px;object-fit:contain}.pic span{position:absolute;bottom:9px;right:9px;background:#101214cb;padding:2px 7px;border-radius:4px;font:12px monospace}
+section{padding:14px}section strong,section small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}section small{margin:3px 0 13px}.card .row{font-size:12px;color:#c4c8cd}.green{color:#c6f681}.gold{color:#ffc080}dialog{background:#191d22;color:inherit;border:1px solid #41474e;border-radius:16px;width:min(560px,96vw);padding:22px;overflow-wrap:anywhere}dialog::backdrop{background:#06080ac9}dialog img{margin:14px 0;width:100%;max-height:280px;object-fit:contain;background:#15191e;border-radius:8px}dialog p{margin:8px 0}code{color:#d8f2b5}footer{padding:0 0 32px}#count{color:#c6f681}
+</style>
+<header><i></i><strong>zhenxuv</strong><span class="muted"> /　镜头库</span><small class="end">本地快照　·　只读</small></header>
+<main><h1 id="title"></h1><div id="summary" class="muted"></div>
+<nav><input type="search" id="q" placeholder="搜索画面、动作、文件名或片段编号"><select id="type"><option value="">全部类别</option></select>
+<select id="ratio"><option value="">全部画幅</option><option value="portrait">竖屏</option><option value="landscape">横屏</option><option value="square">方形</option></select>
+<select id="state"><option value="">全部记录</option><option value="new">从未使用</option><option value="used">用过</option><option value="multi">跨项目使用</option><option value="favorite">收藏</option><option value="avoid">排除</option><option value="masked">有打码记录</option><option value="near">画面相似</option><option value="check">有技术提示</option></select>
+<select id="sort"><option value="source">原片顺序</option><option value="quality">画质评分优先</option><option value="rare">低复用优先</option></select><button id="reset">重置</button></nav>
+<div class="row"><span id="count"></span><small class="end">点击镜头查看入出点、复用来源与提示</small></div><div class="grid" id="grid"></div>
+<footer class="muted">代表帧与标签仅供选片。无使用记录仅指当前库已同步的工程。技术提示基于整条原片。</footer></main>
+<dialog id="dialog"></dialog>
+<script>
+const data=/*CARDS*/null;
+const el=id=>document.getElementById(id),node=(tag,txt='',cl='')=>{let n=document.createElement(tag);n.className=cl;n.textContent=txt;return n};
+const {cards}=data, image=x=>{let i=node('img');i.loading='lazy';i.alt=x.protection==='original'?'原片预览已隐藏':'暂无代表帧';if(x.picture)i.src='data:image/jpeg;base64,'+x.picture;return i};
+const labels={freeze:'静帧',black:'近黑',gain:'响度或峰值',quiet:'近似静音',low:'低响度',silence:'静音片段',no_audio:'无音轨',repeat_heading:'疑似重复标题'};
+const fmt=t=>Math.floor(t/60)+':'+(t%60).toFixed(2).padStart(5,'0');
+const range=x=>fmt(x.start)+' – '+fmt(x.end);
+const detail=x=>{
+ let d=el('dialog'),h=node('div','','row'),close=node('button','关闭','end');close.onclick=()=>d.close();
+ h.append(node('strong',x.category+'　'+range(x)),close);d.replaceChildren(h,image(x),node('code',x.id+'　·　标注 v'+x.version),node('p',x.file),node('p',x.tags.join(' / ')||'待标注'),node('small',x.verified?'已核对标签':'未人工核验'));
+ let m=x.memory,t=x.technical;
+ d.append(node('p','使用记录　'+m.projects+' 个项目 / '+m.uses+' 个区间','green'));
+ for(let y of m.recent)d.append(node('p',y.project+'　'+y.shot+'　'+(y.role==='host'?'主画面':'叠加画面')+'　'+range(y),'muted'));
+ if(m.mark!=='none')d.append(node('p',(m.mark==='favorite'?'收藏':'排除')+'　'+m.reason));
+ if(x.protection!=='unknown')d.append(node('p',({masked:'有打码记录，需按实际时段复核',original:'存在打码版本，原片缩略图已隐藏',check_mask:'部分遮挡状态不确定'})[x.protection],'gold'));
+ if(x.near)d.append(node('p','相似片段　'+x.near,'gold'));
+ if(t.flags?.length)d.append(node('p','原片提示　'+t.flags.map(k=>labels[k]||k).join('、'),'gold'));
+ if(x.flags.length)d.append(node('p','片段提示　'+x.flags.join('、'),'muted'));
+ d.showModal();
+};
+el('title').textContent=data.name;
+el('summary').textContent=data.sources+' 份原片　/　'+cards.length+' 个镜头　/　'+cards.filter(x=>x.memory.projects>1).length+' 个镜头跨项目使用';
+for(let t of new Set(cards.map(x=>x.category)))el('type').add(new Option(t,t));
+function show(){
+ let [q,t,r,s,o]=['q','type','ratio','state','sort'].map(k=>el(k).value), words=q.toLowerCase().trim().split(/\s+/);
+ let a=cards.filter(x=>{let m=x.memory;return (!r||x.aspect===r)&&(!t||x.category===t)&&(!s||({new:!m.uses,used:m.uses,multi:m.projects>1,masked:x.protection==='masked',near:x.near,check:x.technical.flags?.length})[s]||m.mark===s)&&words.every(w=>[x.file,x.id,x.category,...x.tags].join(' ').toLowerCase().includes(w))});
+ if(o==='quality')a.sort((x,y)=>y.quality-x.quality);if(o==='rare')a.sort((x,y)=>x.memory.projects-y.memory.projects||y.quality-x.quality);
+ let grid=el('grid');grid.replaceChildren();el('count').textContent=a.length+' 个镜头';
+ for(let x of a){let card=node('button','','card'),pic=node('div','','pic'),box=node('section'),b=node('div','','row');
+ pic.append(image(x),node('span',x.duration.toFixed(2)+' s'));
+ let m=x.memory;b.append(node('span',x.category,'green'),node('span',m.mark==='avoid'?'已排除':m.mark==='favorite'?'收藏':m.uses?m.projects+' 个项目':x.near?'相似':'未用过'),node('span','画质 '+x.quality,'end'));
+ box.append(node('strong',x.tags.slice(-3).join(' · ')||x.file),node('small',fmt(x.start)+'　'+x.file),b);
+ card.append(pic,box);card.onclick=()=>detail(x);grid.append(card)}
+}
+el('q').oninput=show;for(let n of document.querySelectorAll('select'))n.onchange=show;
+el('reset').onclick=()=>{el('q').value='';for(let n of document.querySelectorAll('select'))n.selectedIndex=0;show()};show()
+</script></html>

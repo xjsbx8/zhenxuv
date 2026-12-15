@@ -1,0 +1,37 @@
+{
+  "a2b93e6c2db05d6bbbf6f27d413ec73269735b7b679019c8a5aa9670ff0ffbf2": {
+    "family": "Noto Sans SC",
+    "license": "SIL OFL 1.1",
+    "file": "Noto Sans SC (TrueType).otf",
+    "origin": "Local Windows Fonts",
+    "reference": "http://scripts.sil.org/OFL"
+  },
+  "d1961be1161ea1be08496c920862d06ea5c23a757628f4fd69368de1d9f51bed": {
+    "family": "Noto Sans SC",
+    "license": "SIL OFL 1.1",
+    "file": "Noto Sans SC Bold (TrueType).otf",
+    "origin": "Local Windows Fonts",
+    "reference": "http://scripts.sil.org/OFL"
+  },
+  "9c62ceb174d7529ae4a7f2071f6531991cfadbc2f1897910b48ba951a580ac57": {
+    "family": "Noto Sans SC",
+    "license": "SIL OFL 1.1",
+    "file": "Noto Sans SC Medium (TrueType).otf",
+    "origin": "Local Windows Fonts",
+    "reference": "http://scripts.sil.org/OFL"
+  },
+  "763146584cf0710223441356b4395e279021b0806c196614377a7a0174ae074a": {
+    "family": "Noto Sans SC",
+    "license": "SIL OFL 1.1",
+    "file": "NotoSansSC-VF.ttf",
+    "origin": "Local Windows Fonts",
+    "reference": "http://scripts.sil.org/OFL"
+  },
+  "a4aed9985a5916fbf6690456f8732a9fccd517938e353165d4142b4f11a39280": {
+    "family": "Noto Serif SC",
+    "license": "SIL OFL 1.1",
+    "file": "NotoSerifSC-VF.ttf",
+    "origin": "Local Windows Fonts",
+    "reference": "http://scripts.sil.org/OFL"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "template": "linear",
+  "brand": "zhenxuv",
+  "accent": "#7AA2F7",
+  "font_role": "sans",
+  "captions": "still",
+  "highlight": "off",
+  "pop": "off",
+  "spotlight_dim": 0.34,
+  "arrow_style": "editorial",
+  "safe": 0.066,
+  "align": "center"
+}

@@ -1,0 +1,13 @@
+{
+  "template": "monolith",
+  "brand": "MONOLITH",
+  "accent": "#E2B97F",
+  "font_role": "sans",
+  "captions": "still",
+  "highlight": "off",
+  "pop": "off",
+  "spotlight_dim": 0.38,
+  "arrow_style": "minimal",
+  "safe": 0.066,
+  "align": "center"
+}

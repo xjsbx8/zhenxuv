@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:03,799
+Hi guys. Welcome back to my channel.
+
+2
+00:00:03,799 --> 00:00:07,703
+Today, I want to show you how to get your captions.
+
+3
+00:00:07,703 --> 00:00:09,927
+Open the export panel.
+
+4
+00:00:09,927 --> 00:00:13,606
+Select subtitles, then pick S R T.
+
+5
+00:00:13,606 --> 00:00:15,160
+Click Save.
+
+6
+00:00:15,160 --> 00:00:19,109
+Here is the subtitle file, separate from the video.

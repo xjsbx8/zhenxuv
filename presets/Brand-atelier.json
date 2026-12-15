@@ -1,0 +1,13 @@
+{
+  "template": "atelier",
+  "brand": "ATELIER",
+  "accent": "#C84B31",
+  "font_role": "serif",
+  "captions": "still",
+  "highlight": "off",
+  "pop": "off",
+  "spotlight_dim": 0.32,
+  "arrow_style": "editorial",
+  "safe": 0.068,
+  "align": "center"
+}
