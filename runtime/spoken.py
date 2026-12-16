@@ -6,6 +6,7 @@ BASE=.74
 HEIGHT=.066
 
 def baseline(c,W,H,default=.83):
+    if c.get("story_line"):return BASE
     dy=(c.get('motion') or {}).get('strip_dy',0)*min(W,H)/1080/H
     if H/W<=1.55:return max(.1,min(.92,default+dy))
     # Prior releases could push the presenter caption another 95 pixels down.
@@ -15,6 +16,18 @@ def weight(ch):
     if ch.isspace():return .34
     if ch in '，。！？、；：…,.!?':return .65
     return 1 if unicodedata.east_asian_width(ch) in 'FW' else .6
+
+def jianying_size(text, width, height, scale=1.0):
+    """Map the preview's 56 px em to native rich text on a 1080 short edge."""
+    # Jianying 12 exports about 6.2 px per size unit on the short edge.
+    # A portrait canvas already has a 1080-wide short edge. Never shrink it
+    # again by width/height. Full-width punctuation occupies a whole cell.
+    import math
+    cells = sum(1.0 if unicodedata.east_asian_width(ch) in 'FW' or ch in 'MW@'
+                else .66 for ch in text)
+    line_px = .865 * 1080 * width / min(width, height)
+    em_px = min(56 * scale, line_px / max(1, cells))
+    return max(1., math.floor(em_px * 10 / 6.2) / 10)
 
 @lru_cache(1024)
 def breaks(text):
@@ -62,6 +75,7 @@ def spans(c,frames):
 def _spans(c,frames):
     text=c.get('caption','')
     if not text.strip():return []
+    if c.get("story_line"):return [(0,frames,0,len(text))]
     parts=breaks(text)
     if c.get('timing')=='phrase' and c.get('lex') and ''.join(v[2] for v in c['lex'])==text:
         parts=[];pos=0

@@ -118,7 +118,7 @@ def manage(p,a):
 def guard(tool,p,a):
     op=a.get('action')
     creative=((tool=='frame_campaign' and op!='status')
-              or tool in ('frame_direct','frame_apply','frame_mix')
+              or tool in ('frame_direct','frame_apply','frame_mix','frame_story')
               or (tool in ('frame_index','frame_find') and a.get('mix'))
               or (tool=='frame_autopilot' and op not in ('audit','listen'))
               or (tool=='frame_autocut' and op in ('discover','observe','assemble'))

@@ -154,7 +154,7 @@ def normalize(seq,pool,ratio='9:16'):
     if not isinstance(seq,list) or not 1<=len(seq)<=500:raise ValueError('时间轴需有 1–500 个片段')
     out=[];pos=0;prev_corner=None
     for i,c in enumerate(seq):
-        if set(c)-set('id source start end caption title fit style zoom x y volume overlay overlay_start layout items labels corner motion attention grade voice music sfx lex timing lex_source _line _phase loop caption_window voice_window screen_window manual_motion'.split()):raise ValueError('未知镜头字段')
+        if set(c)-set('id source start end caption title fit style zoom x y volume overlay overlay_start layout items labels corner motion attention grade voice music sfx lex timing lex_source _line _phase loop caption_window voice_window screen_window manual_motion story_line'.split()):raise ValueError('未知镜头字段')
         c=dict(c)
         att=attention.clean(c['attention']) if c.get('attention') else None
         if att:
@@ -175,6 +175,7 @@ def normalize(seq,pool,ratio='9:16'):
         out.append(dict(**transcript.attach(c,m,a,b),**motion.normalized(c,mode,b-a),**extra(c,mode,label),fit=fit,style=style,id='S%03d'%(i+1),source=m['id'],start=a,end=b,caption=label(c.get('caption',''),400),title=label(c.get('title',''),64),zoom=zoom,x=number(c.get('x',.5),0,1),y=number(c.get('y',.5),0,1),volume=number(c.get('volume',1),0,2),overlay=o,overlay_start=os0,layout=mode))
         for key in timeline.KEYS:
             if key in c:out[-1][key]=list(c[key])
+        if c.get('story_line') is True:out[-1]['story_line']=True
         if c.get('manual_motion') and c.get('screen_window'):out[-1]['manual_motion']=True
         runs=out[-1].get('motion',{}).get('_screen_runs')
         if runs:
@@ -292,7 +293,7 @@ def wrap(text,width):
     if buf.strip():lines.append(buf.strip())
     return lines
 
-from spoken import cues,baseline
+from spoken import cues,baseline,jianying_size
 
 def subtitles(seq):
     def stamp(f):
@@ -460,6 +461,18 @@ def shot(pool,c,cache,width,frames,ratio="9:16",previous=None,clean=None,lookup=
         fade_out='' if c.get('_join_out') else f',afade=t=out:st={d-.008}:d=0.007'
         from timeline import voice_filter
         parts.append(af+f',atrim=duration={d}'+voice_filter(c.get('voice_window'),frames*1600)+fade_in+fade_out+'[a]')
+        if enc_name=='h264_copy':
+            try:
+                ff(*RESTRICT,'-i',p,'-filter_complex_threads',1,'-filter_complex',parts[-1],
+                   '-map','0:v:0','-map','[a]','-c:v','copy','-c:a','pcm_s16le','-ar',48000,
+                   '-video_track_timescale',90000,'-map_metadata','-1','out.mov',cwd=td)
+                clip=probe(td/'out.mov')
+                if int(clip['stream'].get('nb_frames') or 0)!=frames:
+                    raise ValueError('原帧复用后帧数不符')
+                _store_shot(td/'out.mov',path)
+                if reused_video is not None:reused_video.append(c['id'])
+                return path,False
+            except (OSError,ValueError) as exc:raise EncoderFailed(enc_name) from exc
         if not clean and accelerate.remux(cache,visual,td,m,c,parts[-1],duration):
             _store_shot(td/'out.mov',path)
             if reused_video is not None:reused_video.append(c.get('id'))
@@ -498,17 +511,17 @@ def measure(inputs,target,cwd=None):
 import subprocess
 class EncoderFailed(RuntimeError):pass
 
-def render(pool,seq,folder,width,progress,on_shot,target=-16,ratio="9:16",prepare_draft=False,hw_encode=False):
+def render(pool,seq,folder,width,progress,on_shot,target=-16,ratio="9:16",prepare_draft=False,hw_encode=False,quick_copy=False):
     start=time.perf_counter()
     args=(pool,seq,folder,width,progress,on_shot,target,ratio,prepare_draft,hw_encode)
-    try:return _render(*args)
+    try:return _render(*args,quick_copy=quick_copy)
     except EncoderFailed as e:
         # Restart on one codec. Never concatenate mixed streams or alias CPU and HW caches.
         name,info=_render(*args,force_cpu=True)
         info['speed'].update(fallback_from=str(e),seconds=round(time.perf_counter()-start,3))
         return name,info
 
-def _render(pool,seq,folder,width,progress,on_shot,target=-16,ratio="9:16",prepare_draft=False,hw_encode=False,force_cpu=False):
+def _render(pool,seq,folder,width,progress,on_shot,target=-16,ratio="9:16",prepare_draft=False,hw_encode=False,force_cpu=False,quick_copy=False):
     cache=folder/'cache';cache.mkdir(exist_ok=True)
     start=time.perf_counter()
     grading.verify(seq,pool,folder)
@@ -550,6 +563,7 @@ def _render(pool,seq,folder,width,progress,on_shot,target=-16,ratio="9:16",prepa
             else:
                 speech=dict(speech,sfx=sfx_meta)
     chosen=accelerate.video_encoder_args(width,hw_encode=hw_encode,force_cpu=force_cpu or sparse)
+    if quick_copy and width==1080 and not force_cpu:chosen=([],'h264_copy')
     _,active_enc=chosen
     key=digest([RENDER_REV,continuity.REV,media_color.REV,ratio,width,target if width==1080 else None,seq,[pool[ref]['media_key'] for ref in assets]]+([voice.REV,speech['sha256'],target] if speech else [])+([active_enc] if active_enc!='libx264' else []))
     if sparse:key=digest(['shot-preview-1',key])
@@ -628,6 +642,8 @@ def _render(pool,seq,folder,width,progress,on_shot,target=-16,ratio="9:16",prepa
     progress(n-1,n,'复核音轨和时长')
     info=probe(output)
     v=info['stream']
+    if active_enc=='h264_copy' and (int(v.get('nb_frames') or 0)!=bounds[-1][1] or v['avg_frame_rate']!='30/1'):
+        raise EncoderFailed(active_enc)
     if ([v.get(k) for k in media_color.FIELDS]!=['bt709','bt709','bt709','tv'] or v['rotation'] or
         v['avg_frame_rate']!='30/1' or v['audio'] is None or v['audio']['sample_rate']!='48000'):
         raise ValueError('导出色彩、旋转或时间基准校验失败')
@@ -709,13 +725,14 @@ def draft(pool,seq,folder,engine,ratio='9:16',target_lufs=-16,mode='standard',re
             if m and m['w']:
                 fit=min(W/m['w'],H/m['h']);sx=w/(fit*m['w']);sy=h/(fit*m['h'])
             sdy=(c.get('motion') or {}).get('strip_dy',0)
-            ty=.6 if track=='标题' else (1-2*baseline(c,W,H) if H/W>1.55 else max(-.88,min(.88,-.68-sdy*2/1920)))
+            ty=.6 if track=='标题' else (1-2*baseline(c,W,H) if H/W>1.55 or c.get("story_line") else max(-.88,min(.88,-.68-sdy*2/1920)))
             clips.append(dict(track=track,kind=kind,file=file,rect=[x,y,w,h],start=pos+off,duration=length,length=length,volume=vol,x=(x+w/2)*2/W-1,y=(1-(y+h/2)*2/H) if not text else ty,sx=sx,sy=sy,zoom=zoom,dx=(.5-c['x'])*w*2/W*zoom,dy=(c['y']-.5)*h*2/H*zoom,text=text,hidden=kind=='video' and rect is None,**{'in':t}))
         def add_captions():
             for first,last,txt in cues(c,f1-f0):
                 start=round((f0+first)*1000000/30)
                 end=round((f0+last)*1000000/30)
                 add('字幕','text',text=txt,off=start-pos,length=end-start)
+                clips[-1]['size']=jianying_size(txt,W,H)
         m=pool[c['source']];o=pool.get(c['overlay']);r1,r2=boxes(c,ratio)
         if c['id'] in lookup:
             path=baked[lookup[c['id']]]

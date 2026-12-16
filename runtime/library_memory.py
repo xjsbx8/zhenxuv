@@ -86,11 +86,11 @@ def brief(p):
         return dict(active=True,library=link['name'],preferences=profile(db),usage_projects=db.execute('SELECT COUNT(*) FROM edits').fetchone()[0],
                     advisory='偏好仅供参考，当前要求优先。不替代用户 Skill、审核或发布授权。')
 
-def attach(db,items):
+def attach(db,items,exclude_project=None):
     ensure(db)
     usage=defaultdict(list)
     for sha,key,shot,role,start,end in db.execute('SELECT sha,project,shot,role,a,b FROM appearances JOIN edits USING(project) ORDER BY updated DESC'):
-        usage[sha].append((key,shot,role,start,end))
+        if key!=exclude_project:usage[sha].append((key,shot,role,start,end))
     feedback={i:dict(rev=v,mark=m,reason=r)for i,v,m,r in db.execute('SELECT * FROM decisions')}
     tech={s:json.loads(d) for s,d in db.execute('SELECT * FROM technical')}
     shapes={s:json.loads(d) for s,d in db.execute('SELECT sha,data FROM attributes')}

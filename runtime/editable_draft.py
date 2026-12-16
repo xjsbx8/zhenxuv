@@ -262,7 +262,7 @@ class Builder:
             for left,right,text in lm.cues(c,n):
                 row['cues'].append(dict(frames=[a+left,a+right],text=text))
                 self.add('字幕','text',a+left,a+right,text=text,y=center,
-                         size=7.*pack.get('scale',1.),shot=ident)
+                         size=spoken.jianying_size(text,self.W,self.H,pack.get('scale',1.)),shot=ident)
 
     def audio(self, target):
         """One 48 kHz speech file referenced by independently trimmable cuts."""

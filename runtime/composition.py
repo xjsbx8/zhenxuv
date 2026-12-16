@@ -188,7 +188,7 @@ def compose(c,m,o,W,H,frames,args,td,font,wrap,cues,isolated=None):
         strip=c.get('motion') and mode in ('pip','split','focus') and H/W>1.55 and o and 1.68<o['w']/o['h']<1.88
         yy=((dict(pip=1510,split=1416,focus=1282)[mode]*unit/H) if strip else (.896 if mode!='solo' else .832))+sdy
         yy=min(.93,max(.08,yy))
-        if H/W>1.55:
+        if H/W>1.55 or c.get("story_line"):
             import spoken
             yy=spoken.baseline(c,W,H)
         text(t,.5,yy,50 if strip else 56,.80 if strip else .865,'0xFFE482' if c['style']=='accent' else 'white',first,last,anim=bool(strip and H/W<=1.55),maxh=.070 if strip else .112)
