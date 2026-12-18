@@ -47,7 +47,7 @@ def _coalesce_spans(spans, duration, pad=0.32, min_gap=1.6):
     return merged
 
 
-def decode(path, spans, model, language='zh', full_segments=False):
+def decode(path, spans, model, language='zh', full_segments=False, story=False):
     import numpy as np
     w = _get_model(model)
     raw = subprocess.check_output(
@@ -59,15 +59,15 @@ def decode(path, spans, model, language='zh', full_segments=False):
     lang_arg = None if language == 'auto' else language
     prompt = '以下是简体中文口播视频的逐字稿。' if lang_arg == 'zh' else None
 
-    def recognize_raw(a, b):
+    def recognize_raw(a, b, retry=False):
         seg, _ = w.transcribe(
             pcm[round(a * 16000):round(b * 16000)],
             language=lang_arg,
-            beam_size=5,
+            beam_size=4 if retry else 5,
             word_timestamps=True,
             condition_on_previous_text=False,
-            vad_filter=bool(full_segments and not spans),
-            initial_prompt=prompt,
+            vad_filter=bool(full_segments and not spans and not retry),
+            initial_prompt='以下是普通话对白，使用简体中文。' if retry and lang_arg=='zh' else prompt,
         )
         words_out = []
         for s in seg:
@@ -144,12 +144,24 @@ def decode(path, spans, model, language='zh', full_segments=False):
 
     if full_segments:
         raw_words = recognize_packed(0, duration)
+        retry_info=None
+        if story:
+            # Short-form skits often contain long visual gags and shouting skipped by VAD.
+            gap=max([b-a for a,b in zip([0]+[w['end'] for w in raw_words],[w['start'] for w in raw_words]+[duration])])
+            if gap>3 or len(raw_words)<duration*.9:
+                alt=recognize_raw(0,duration,True)
+                def coverage(ws):
+                    return len({int(w['start']*2) for w in ws if w.get('probability',1)>.25})
+                if coverage(alt)>coverage(raw_words):
+                    raw_words=alt
+                    retry_info='full-audio'
+                else:retry_info='vad'
         clean_words = [
             ({k: w[k] for k in ('start', 'end', 'word', 'probability') if k in w}
              | ({'estimated': True} if w.get('estimated') else {}))
             for w in raw_words
         ]
-        return dict(words=clean_words)
+        return dict(words=clean_words,**({'recheck':retry_info} if story else {}))
 
     def slim(seq):
         return [dict(text=w['text'], start=w['start'], end=w['end']) for w in seq if w['text']]
@@ -200,7 +212,7 @@ def _worker_loop():
             else:
                 resp = dict(ok=True, data=decode(
                     req['path'], req.get('spans', []), req.get('model', 'small'),
-                    req.get('language', 'zh'), bool(req.get('full_segments', False)),
+                    req.get('language', 'zh'), bool(req.get('full_segments', False)), bool(req.get('story',False)),
                 ))
         except Exception as exc:
             resp = dict(ok=False, error=str(exc)[:600])

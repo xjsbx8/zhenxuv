@@ -16,10 +16,16 @@ def install(mode):
                 raise RuntimeError(f'找不到 {name}，请安装 FFmpeg 并加入 PATH，或将这两个程序放在 bin 目录。')
         args=['-B','-u',str(root/'agent.py')]
         server={'command':sys.executable,'args':args}
+        ai=os.getenv('FRAME_AI_PYTHON')
+        if ai and Path(ai).is_absolute() and Path(ai).is_file():
+            server['env']={'FRAME_AI_PYTHON':str(Path(ai))}
         block='\n'.join([start,'[mcp_servers.zhenxuv]','command = '+quoted(sys.executable),
             'args = '+json.dumps(args,ensure_ascii=False),'tool_timeout_sec = 1800',end])+'\n'
+        if 'env' in server:
+            block=block.replace('\n'+end+'\n','\nenv = { FRAME_AI_PYTHON = '+quoted(server['env']['FRAME_AI_PYTHON'])+' }\n'+end+'\n')
         if mode=='config':
-            for filename,content in [('zhenxuv.mcp.json',json.dumps({'mcpServers':{'zhenxuv':server}},ensure_ascii=False,indent=2)),('zhenxuv.toml.example',block)]:
+            flash_server=dict(server,env=dict(server.get('env',{}),FRAME_TOOL_PROFILE='flash',PYTHONUTF8='1'))
+            for filename,content in [('zhenxuv.flash.mcp.json',json.dumps({'mcpServers':{'zhenxuv':flash_server}},ensure_ascii=False,indent=2)),('zhenxuv.mcp.json',json.dumps({'mcpServers':{'zhenxuv':server}},ensure_ascii=False,indent=2)),('zhenxuv.toml.example',block)]:
                 (root/filename).write_text(content,encoding='utf-8')
                 print(root/filename)
             print('支持豆包工作、Codex 等兼容本地 MCP 的 Agent。')

@@ -73,6 +73,7 @@ def observations(p,m,frames):
     import live_media as lm
     src=lm.verified(m);cache=p.folder/'Screen';cache.mkdir(exist_ok=True)
     helper=lm.ROOT/'runtime/screen_ocr.exe'
+    seen={}
     for start in range(0,len(frames),60):
         ns=frames[start:start+60]
         with tempfile.TemporaryDirectory(dir=cache) as td:
@@ -83,17 +84,24 @@ def observations(p,m,frames):
                   '-t',(ns[-1]-ns[0]+1)/30,'-vf',vf,'-fps_mode','vfr','-frames:v',len(ns),'-q:v',1,Path(td)/'%06d.jpg')
             jpgs=sorted(Path(td).glob('*.jpg'))
             if len(jpgs)!=len(ns):raise ValueError('打码取帧不完整，未应用')
-            known={};mapping={}
+            mapping={}
             for j,f in enumerate(jpgs,1):
-                key=mc.sha256(f);mapping[j]=known.setdefault(key,j)
-                if mapping[j]!=j:f.rename(f.with_suffix('.dup'))
+                key=mc.sha256(f);mapping[j]=key
+                if key in seen:f.rename(f.with_suffix('.dup'))
+                else:seen[key]=None
+            if all(seen[k] is not None for k in mapping.values()):
+                for j,n in enumerate(ns,1):yield n,seen[mapping[j]]
+                continue
             try:
                 raw=lm.cmd([helper],cwd=td,timeout=900).decode('utf-8-sig')
             except (OSError,ValueError) as exc:raise ValueError('本机 Windows OCR 识别失败，未应用') from exc
             hits=defaultdict(list)
             for line in raw.splitlines():
                 v=json.loads(line);hits[v['i']].append(v)
-            for j,n in enumerate(ns,1):yield n,hits[mapping[j]]
+            for j,n in enumerate(ns,1):
+                k=mapping[j]
+                if seen[k] is None:seen[k]=hits[j]
+                yield n,seen[k]
 
 def classify(rows,kinds,words,window):
     from screen_privacy import labels
@@ -327,7 +335,13 @@ def graph(w,h,cfg):
 def prepare(m,src,target,plan):
     layer=target.with_name('mask.mkv')
     matte(layer,plan['ranges'],round(m['duration']*30))
-    mc.transcode(m,src,target,False,lambda w,h:graph(w,h,plan['policy']),matte=layer)
+    def compose(w,h):
+        effects=graph(w,h,plan['policy'])
+        if plan.get('zones') and 'ranges' in plan and plan.get('editorial'):
+            import screen_privacy
+            effects+=','+screen_privacy.filters(plan['zones'],w,h)
+        return effects
+    mc.transcode(m,src,target,False,compose,matte=layer)
 
 
 def for_director(env,p,a):

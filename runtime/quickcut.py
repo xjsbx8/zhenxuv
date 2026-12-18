@@ -23,7 +23,7 @@ def inspect_one(item,narrative=False):
     # Prefer duration and visible activity, keep source order on the sheet.
     ranks=sorted(eligible,key=lambda i:-(min(4,data['shots'][i]['seconds'])+
                  min(2,data['shots'][i]['change'])*.35))
-    selected=sorted(ranks[:12 if narrative else 3])
+    selected=sorted(ranks[:24 if narrative=='fusion' else 12 if narrative else 3])
     choices=[]
     for i in selected:
         s=data['shots'][i]
@@ -51,7 +51,7 @@ def prepare(env,p,a,receipt,start):
     skipped=[]
     seen=set()
     with ThreadPoolExecutor(max_workers=min(3,len(p.pool))) as workers:
-        for key,data,choices,frames in workers.map(lambda item: inspect_one(item,a.get('_narrative',False)),p.pool.items()):
+        for key,data,choices,frames in workers.map(lambda item: inspect_one(item,'fusion' if a.get('_fusion') else a.get('_narrative',False)),p.pool.items()):
             sha=p.pool[key]['sha256']
             if sha in seen or not choices:
                 skipped.append(dict(source=key,reason='完全重复' if sha in seen else '无清晰可用段'))
@@ -65,7 +65,8 @@ def prepare(env,p,a,receipt,start):
                 shot=data['shots'][int(x['id'].split('.')[1])-1]
                 traces[x['id']]=(shot['start'],shot['trace'])
                 sheets.setdefault((data['w'],data['h']),[]).append((x['id'],pixels))
-    if a.get('_narrative') and len(traces)>48:raise ValueError('候选超过 48 镜，请按主题分批导入')
+    limit=72 if a.get('_fusion') else 48
+    if a.get('_narrative') and len(traces)>limit:raise ValueError(f'候选超过 {limit} 镜，请按主题分批导入')
     if not defaults:raise ValueError('没有可用镜头，请检查素材')
     groups=[]
     images=[]
@@ -215,7 +216,7 @@ def command(env,a):
         if op=='prepare' and not a.get('skill_path'):raise ValueError('请先提供用户上传的编导 Skill')
         paths=[str(lm.media(x)) for x in a['files']]
         if len(set(paths))!=len(paths):raise ValueError('文件路径重复')
-        opts=dict(files=paths,ratio=a.get('ratio','9:16'),brief=True,show=False,name='短片快剪')
+        opts=dict(files=paths,ratio=a.get('ratio','9:16'),brief=True,show=False,fresh=True,name='短片快剪')
         if a.get('skill_path'):opts['upload_skill_path']=a['skill_path']
         receipt=env.execute('frame_open',opts).get('skill_upload')
     elif a.get('skill_path') or a.get('ratio'):raise ValueError('复用工程时请用 frame_skill 上传，保留原比例')

@@ -105,6 +105,9 @@ def events(seq,pool,ratio='9:16'):
                     refs.append(add('media',prefix,c['overlay'],left/30,(left+stop-at)/30,[speech],
                                     role='screen',rate=1,loop=False,duration=length))
                     result['media'][-1].update(start=at,end=stop)
+                    mark=m.get('_preview_of')
+                    if at==0 and stop<=60 and isinstance(mark,list) and len(mark)==3 and len(runs)==1:
+                        result['media'][-1]['preview_of']=mark
                     at=stop
             else:
                 refs.append(add('media','R',c['overlay'],t,min(length,round(t+c['end']-c['start'],5)),[speech],
@@ -236,6 +239,15 @@ def plan(seq,pool,ratio='9:16'):
         if b-a>round((e['duration']-lo)*30)+1:
             issues.append(problem('loop' if e['loop'] else 'overflow',a+round((e['duration']-lo)*30),b,
                                   [e['id']],source=src,source_range=[lo,hi],output_range=[a,b]))
+        mark=e.get('preview_of')
+        if mark and all(type(k) is int for k in mark):
+            idx,left,right=mark
+            if 1<idx<=len(seq) and 0<=left<=round(lo*30)<round(hi*30)<=right:
+                anchor=seq[idx-1]
+                matching=anchor.get('overlay')==src and anchor.get('motion',{}).get('_screen_runs')==[[left,right]]
+                if matching and list(frames_at(seq))[idx-1][0]>=60:
+                    issues.append(problem('teaser_callback',a,b,[e['id']],source=src,anchor=anchor['id'],source_range=[lo,hi]))
+                    continue
         prev=seen[src]
         if prev:
             old=prev[-1]

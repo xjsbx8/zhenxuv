@@ -18,7 +18,7 @@ FPS=30
 
 
 def prepare(env,a):
-    if set(a)-{'action','files','ratio','profile','skill_path','quality','draft','mute','auto_metrics','sparse'}:
+    if set(a)-{'action','files','ratio','profile','skill_path','quality','draft','mute','auto_metrics','sparse','_fusion'}:
         raise ValueError('prepare 仅接收素材、编导 Skill、可选参考档案和导出设置')
     reply=q.command(env,dict(a,_narrative=True,mute=a.get('mute',True)))
     plan=env.STORE._fast
@@ -269,10 +269,14 @@ def review(out,report):
 def command(env,a):
     now=time.monotonic()
     op=a['action']
-    if op=='prepare':return prepare(env,a)
+    import fusion
+    if op=='prepare':
+        return fusion.prepare(env,a) if a.get('narration') else prepare(env,a)
+    if (getattr(env.STORE,'_fast',None) or {}).get('fusion'):return fusion.command(env,a)
+    if op in ('preview','draft') or set(a)&{'narration','srt','intents'}:raise ValueError('请先准备配音与字幕')
     p=env.STORE
     if not (getattr(p,'_fast',None) or {}).get('narrative'):raise ValueError('请先准备叙事剪辑')
-    if set(a)&{'files','profile','ratio','skill_path','auto_metrics','sparse'}:raise ValueError('新素材请重新 prepare')
+    if set(a)&{'files','profile','ratio','skill_path','auto_metrics','sparse','_fusion'}:raise ValueError('新素材请重新 prepare')
     plan,a=q.authorize(env,p,a)
     extra=set(a)&{'observations','seconds','recipe','challenge','confirmations','corrections'}
     allowed={'plan':{'observations','seconds'},'finish':{'observations','seconds'},'render':{'recipe'},
@@ -333,10 +337,10 @@ def install(env):
     s=env.S
     metric=env.obj(dict(name=s,expect=env.enum('up','down','flat','text'),column=env.I,columns=env.I,
                         from_text=s,to_text=s),['name','expect'])
-    row=env.obj(dict(id=s,metric=metric,view=env.enum(*VIEWS),mode=env.enum(*MODES),product=s,thread=s,
+    row=env.obj(dict(id=s,role=env.enum(*rr.ROLES),scale=env.enum(*rr.SCALES),metric=metric,view=env.enum(*VIEWS),mode=env.enum(*MODES),product=s,thread=s,
         before=s,after=s,seen=s,box=env.array_of(env.N)),['id','view'])
     confirmation=env.obj(dict(left=s,right=s,why=s),['left','right','why'])
-    env.tool('narrative','Causal visual cuts. prepare(files,skill_path,ratio,optional profile), then finish(plan,observations,seconds,citations,rationale). Or plan then render(plan,recipe). Describe all rows unless prepare used sparse=true: inspect all rows but only send useful observations, rest unknown. Never specify order or times. Every usable view needs product, mode and seen. For operation and change also give thread and visible before/after states. Reuse exact state names across adjacent evidence. Charts and advertising claims are claim. Never mix simulations and real proof. For UI/simulation counters omit numeric labels, box, metric, before and after. Use change and shared thread. Auto OCR discovers metrics. Manual fallback auto_metrics=false at prepare. On challenge inspect five frames, revise(plan,challenge,corrections) or confirm(plan,challenge,confirmations) then render latest recipe. Review returned output sheet. Muted by default, no ASR/privacy processing.',
-        dict(auto_metrics=env.B,sparse=env.B,action=env.enum('prepare','plan','finish','render','revise','confirm'),files=env.array_of(s),profile=s,ratio=env.RATIO,
+    env.tool('narrative','M09 narration mode: prepare(files,skill_path,ratio,narration audio path,srt path,optional learned profile). Then plan(plan,citations,rationale,observations,intents). Describe visible actions independently, role and scale per row. Each intent has cue number, query describing visual intent, optional kind. Never submit shot choices. Then preview(plan,recipe,quality preview or master), review each cue then draft(plan,recipe,review,revision,seen cue numbers). Without narration: causal visual cuts. prepare(files,skill_path,ratio,optional profile), then finish(plan,observations,seconds,citations,rationale). Or plan then render(plan,recipe). Describe all rows unless prepare used sparse=true: inspect all rows but only send useful observations, rest unknown. Never specify order or times. Every usable view needs product, mode and seen. For operation and change also give thread and visible before/after states. Reuse exact state names across adjacent evidence. Charts and advertising claims are claim. Never mix simulations and real proof. For UI/simulation counters omit numeric labels, box, metric, before and after. Use change and shared thread. Auto OCR discovers metrics. Manual fallback auto_metrics=false at prepare. On challenge inspect five frames, revise(plan,challenge,corrections) or confirm(plan,challenge,confirmations) then render latest recipe. Review returned output sheet. Muted by default, no ASR/privacy processing.',
+        dict(auto_metrics=env.B,sparse=env.B,narration=s,srt=s,captions=env.B,intents=env.array_of(env.obj(dict(cue=env.I,query=s,kind=env.enum('any','operation','change','scene','product','endcard')),['cue','query'])),review=s,revision=env.I,seen=env.array_of(env.I),action=env.enum('prepare','plan','finish','render','revise','confirm','preview','draft'),files=env.array_of(s),profile=s,ratio=env.RATIO,
              skill_path=s,plan=s,recipe=s,challenge=s,corrections=env.array_of(row),confirmations=env.array_of(confirmation),observations=env.array_of(row),seconds=env.N,citations=env.array_of(s),
              rationale=s,quality=env.enum('preview','master'),mute=env.B,draft=env.B),['action'])

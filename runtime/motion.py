@@ -23,6 +23,15 @@ GUIDE="""All 12 layouts accept motion. Enable on adjacent shots for spatial cont
 def num(x,a,b):
     if type(x) not in (int,float) or not math.isfinite(x) or not a<=x<=b:raise ValueError(f'运镜数值要求 {a}–{b}')
     return x
+@lru_cache(maxsize=3)
+def reaction_clip(action,n):
+    import live_media as lm
+    if action not in ('deny','lose','react') or not 1<=n<=45:raise ValueError('IP 动作或时长无效')
+    r=subprocess.run([lm.ai_python(),'-B',ROOT/'accent_render.py',action,str(n)],
+        stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=45,
+        creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+    if r.returncode or len(r.stdout)!=n*208*208*3:raise ValueError('生成点缀动作失败，请检查 AI 环境')
+    return r.stdout
 def normalized(c,mode,duration):
     spec=c.get('motion')
     if not spec or spec.get('enabled') is False:return {}
@@ -304,7 +313,7 @@ def pipe(argv,write=False,cwd=None):
         finally:
             if proc.poll() is None:proc.kill()
             proc.wait();p.close()
-def reader(st,m,t,limit,loop=False,runs=None,intro=0):
+def reader(st,m,t,limit,loop=False,runs=None,intro=0,frame_limit=None):
     from live_media import RESTRICT,verified,media_color as colors
     f=min(1.,limit/max(m['w'],m['h']))
     w,h=[max(2,2*round(m[k]*f/2)) for k in ['w','h']]
@@ -317,26 +326,25 @@ def reader(st,m,t,limit,loop=False,runs=None,intro=0):
     raw=st.enter_context(pipe([*RESTRICT,'-threads',2,*(('-stream_loop','-1') if loop else ()),
         '-ss',round(t,6),'-i',verified(m),'-map','0:'+colors.stream_id(m),'-an','-vf',
         f'{colors.CFR},{select}{colors.video_chain(m)},scale={w}:{h}:flags=bicubic:in_range=limited:in_color_matrix=bt709:out_range=full,tpad=stop_mode=clone:stop=-1',
-        '-threads',1,'-pix_fmt','rgb24','-f','rawvideo','pipe:1'],cwd=m.get('_grade_cwd')))
+        *(['-frames:v',frame_limit] if frame_limit else []),'-threads',1,'-pix_fmt','rgb24','-f','rawvideo','pipe:1'],cwd=m.get('_grade_cwd')))
     import accelerate
     if not accelerate.enabled():
         return raw,w,h
     import queue,threading
     nbytes=w*h*3
-    q=queue.Queue(maxsize=6)
+    q=queue.Queue(maxsize=2)
     stop_ev=threading.Event()
+    def push(chunk):
+        while not stop_ev.is_set():
+            try:q.put(chunk,timeout=.05);return
+            except queue.Full:pass
     def _pump():
         try:
             while not stop_ev.is_set():
                 chunk=raw.read(nbytes)
-                if not chunk:
-                    q.put(b'');break
-                while not stop_ev.is_set():
-                    try:q.put(chunk,timeout=0.05);break
-                    except queue.Full:continue
-        except Exception:
-            try:q.put(b'')
-            except Exception:pass
+                if not chunk:break
+                push(chunk)
+        finally:push(b'')
     th=threading.Thread(target=_pump,daemon=True)
     th.start()
     def _close_pump():
@@ -432,7 +440,7 @@ def stream(pool,c,prev,frames,W,H,args,td,dual=False,layers=None):
         import visual
         fx=visual.Draw(c,W,H,buf,engine,label,d)
     with contextlib.ExitStack() as st:
-        host=reader(st,m,c['start'],max(W,H)) if m['w'] else None
+        host=reader(st,m,c['start'],max(W,H),frame_limit=frames) if m['w'] else None
         rec=None
         if o:
             from continuity import advance
@@ -441,7 +449,7 @@ def stream(pool,c,prev,frames,W,H,args,td,dual=False,layers=None):
             if not edge and not c['overlay'] and prev.get('motion',{}).get('_screen_runs'):
                 ts=(prev['motion']['_screen_runs'][-1][1]-1)/30
                 runs=[[round(ts*30),round(ts*30)+1]]
-            rec=reader(st,o,ts,min(2560,max(W,H)*1.65),False if edge else (c if c['overlay'] else prev).get('loop',False),runs,(c['screen_window'][0] if c.get('screen_window') else s.get('_screen_intro',0)) if c['overlay'] and not edge else 0)
+            rec=reader(st,o,ts,min(2560,max(W,H)*1.65),False if edge else (c if c['overlay'] else prev).get('loop',False),runs,(c['screen_window'][0] if c.get('screen_window') else s.get('_screen_intro',0)) if c['overlay'] and not edge else 0,frame_limit=1 if edge else frames)
         old_rec=None
         if prev and prev['overlay'] and c['overlay'] and prev['overlay']!=c['overlay']:
             prior_runs=prev.get('motion',{}).get('_screen_runs')
@@ -453,7 +461,7 @@ def stream(pool,c,prev,frames,W,H,args,td,dual=False,layers=None):
         prior_frame=None
         if boundary and boundary['cut'] and (c['layout']=='pip' or prev['layout']=='pip' or c['layout']=='focus' or prev['layout']=='focus'):
             ts=max(prev['start'],prev['end']-1/30)
-            prior_host=reader(st,prior,ts,max(W,H))
+            prior_host=reader(st,prior,ts,max(W,H),frame_limit=1)
             prior_frame=read(prior_host)
         out=st.enter_context(pipe(args,True,td))
         if layers is not None:layers.open(st,td)
@@ -562,6 +570,13 @@ def stream(pool,c,prev,frames,W,H,args,td,dual=False,layers=None):
             if mode=='kinetic':
                 yy=H*(.573+.018*(1-entrance))
                 label('\n'.join(wrap(c['title'],10)),.5*W,yy,.826*W,.18*H,88*(.96+.04*entrance),(255,228,146) if c['style']=='accent' else (255,255,255),entrance,subtitle=True)
+            ip=s.get('_accent')
+            if ip and not c.get('overlay') and ip['start']<=i<ip['end']:
+                age=i-ip['start'];length=ip['end']-ip['start'];stride=208*208*3
+                icon=reaction_clip(ip['action'],length)[age*stride:(age+1)*stride]
+                side=W*.186
+                alpha=sat(min(age+1,length-age)/5)
+                engine.panel(buf,W,H,icon,208,208,params(.052*W,.57*H,side,side,side/2,alpha,1.,.5,.5,.5,.5,0))
             if fx:
                 fx.finish(t,b,rec,hide_spoken=c.get('_draft_clean',False))
                 out.write(buf)

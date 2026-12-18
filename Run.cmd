@@ -31,7 +31,11 @@ if /i "%~1"=="rebuild-draft" goto rebuild-draft
 if /i "%~1"=="demo" goto demo
 if /i "%~1"=="sdk" goto sdk
 if /i "%~1"=="ai" goto ai
+if /i "%~1"=="flash-report" goto flash-report
 %PY% -B setup_live.py %1
+exit /b %errorlevel%
+:flash-report
+%PY% -B flash_report.py
 exit /b %errorlevel%
 :batch-projects
 %PY% -B -u runtime\batch_proof.py "%~2"

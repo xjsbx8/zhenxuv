@@ -1035,11 +1035,11 @@ def install(env):
 
 def run(env, tool, a):
     if tool == 'frame_style_demo':
-        env.execute('frame_open', dict(name='zhenxuv · 字幕速成课', files=[str(ROOT / 'sample' / v) for v in ('Narration.wav', 'Caption-studio.mp4')], show=a.get('show', True)))
+        env.execute('frame_open', dict(name='zhenxuv · 字幕速成课', files=[str(ROOT / 'sample' / v) for v in ('Narration.wav', 'Caption-studio.mp4')], show=a.get('show', False)))
         p = env.STORE
         p.commit(demo(a.get('template', 'linear')), '完成克制动态排版与视觉引导')
         result = env.execute('frame_render', dict(quality=a.get('quality', 'preview'), ratio=a.get('ratio', '9:16')))
-        if a.get('show', True):
+        if a.get('show', False):
             env.execute('frame_playback', dict(action='play', time=0))
         return result
     p = env.STORE

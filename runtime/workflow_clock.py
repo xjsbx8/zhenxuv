@@ -71,7 +71,16 @@ def summary(events,now=None):
         totals[key]=totals.get(key,0)+max(0,window[1]-window[0])
     elapsed=max(0,end-start)
     covered=union(spans+external)
+    operations=[e for e in events if e.get('tool') and e['start']<=end]
+    gap=start
+    silence=[]
+    for e in sorted(operations,key=lambda x:x['start']):
+        silence.append(max(0,e['start']-gap))
+        gap=max(gap,e['end'])
     return dict(status='finished' if any(e['kind']=='finish' for e in events) else 'running',
+                observed_processes=len({e['process'] for e in operations if e.get('process')}),
+                frame_open_calls=sum(e['name']=='frame_open' for e in operations),
+                longest_between_calls_s=round(max(silence,default=0),3),
                 elapsed_s=round(elapsed,3),frame_busy_s=round(union(spans),3),
                 external_s=round(union(external),3),unattributed_s=round(max(0,elapsed-covered),3),
                 by_stage_s={k:round(v,3) for k,v in totals.items()},pending=list(pending),

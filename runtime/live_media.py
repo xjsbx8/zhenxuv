@@ -1,6 +1,6 @@
 """zhenxuv / local media operations. No shell evaluation."""
 import grading,voice,soundtrack,sound_design
-import handoff,accelerate
+import handoff,accelerate,render_book
 import time,motion,transcript,media_color,continuity
 from composition import RATIOS,LAYOUTS,OVER,CORNERS,GUIDE as LAYOUT_GUIDE,size,geometry,extra,compose
 from concurrent.futures import ThreadPoolExecutor,as_completed
@@ -368,7 +368,13 @@ def reusable(folder,key):
                 and record.get('sha256')==media_color.sha256(folder/name)):return name,record['info']
     except (OSError,KeyError,ValueError,TypeError):pass
 
-RENDER_REV="windows-m08.1-static"
+RENDER_REV='M11.9-'+render_book.code_id()[:20]
+@lru_cache(8)
+def _font_sha(p,size,mtime):
+    return media_color.sha256(p)
+def render_identity():
+    p=Path(font_info()['path'])
+    return [RENDER_REV,list(map(list,media_color.binaries())),_font_sha(p,*fingerprint(p))]
 
 def _verified_shot(path):
     """Never promote unchecked cached media into a delivery."""
@@ -432,12 +438,19 @@ def shot(pool,c,cache,width,frames,ratio="9:16",previous=None,clean=None,lookup=
     enc_args,enc_name=encoder or accelerate.video_encoder_args(width,hw_encode=hw_encode)
     if enc_name!='libx264':clean=None
     enc_tag=enc_name if enc_name!='libx264' else None
-    key=digest([RENDER_REV,continuity.REV,media_color.REV,extra,previous,prior and prior["media_key"],ratio,width,frames,{k:v for k,v in c.items() if k not in ('id','voice','music','sfx')},m['media_key'],o and o['media_key'],bool(m.get('_proxy_view'))]+([enc_tag] if enc_tag else []))
+    identity=render_identity()
+    key=digest([identity,enc_args,continuity.REV,media_color.REV,extra,previous,prior and prior["media_key"],ratio,width,frames,{k:v for k,v in c.items() if k not in ('id','voice','music','sfx')},m['media_key'],o and o['media_key'],bool(m.get('_proxy_view'))]+([enc_tag] if enc_tag else []))
     path=cache/(key+'.mov')
     if lookup:return path
     if _verified_shot(path):return path,True
-    visual=digest(['visual-1',RENDER_REV,continuity.REV,media_color.REV,extra,previous,prior and prior['media_key'],
-                   ratio,width,frames,{k:v for k,v in c.items() if k not in ('id','voice','music','sfx','volume','voice_window')},
+    # Absolute cut positions are report metadata. Sample offsets and voice fades
+    # change PCM only. Preserve all visual transition dependencies.
+    picture={k:v for k,v in c.items() if k not in ('id','voice','music','sfx','volume','voice_window',
+             '_audio_start','_audio_duration','_join_in','_join_out')}
+    for edge in ('_enter','_return','_early'):
+        if picture.get(edge):picture[edge]={k:v for k,v in picture[edge].items() if k!='boundary'}
+    visual=digest(['visual-2',identity,enc_args,continuity.REV,media_color.REV,extra,previous,prior and prior['media_key'],
+                   ratio,width,frames,picture,
                    m['media_key'],o and o['media_key'],bool(m.get('_proxy_view'))]+([enc_tag] if enc_tag else []))
     if clean:
         clean=shot(pool,clean[0],cache,width,frames,ratio,clean[1],lookup=True)
@@ -514,14 +527,29 @@ class EncoderFailed(RuntimeError):pass
 def render(pool,seq,folder,width,progress,on_shot,target=-16,ratio="9:16",prepare_draft=False,hw_encode=False,quick_copy=False):
     start=time.perf_counter()
     args=(pool,seq,folder,width,progress,on_shot,target,ratio,prepare_draft,hw_encode)
-    try:return _render(*args,quick_copy=quick_copy)
+    with render_book.lease(render_book.book(folder)):
+        options=dict(width=width,target=target,ratio=ratio,prepare_draft=prepare_draft,hw_encode=hw_encode,quick_copy=quick_copy,identity=render_identity())
+        run=render_book.Run(folder,render_book.plan_for(pool,seq),options)
+        try:
+            for ref in {k for c in seq for k in (c['source'],c.get('overlay'),c.get('music',{}).get('source')) if k}:
+                if width!=1080 and media_color.sha256(verified(pool[ref]))!=pool[ref]['sha256']:raise ValueError('原始素材校验失败，请重新导入')
+            name,info=_attempt(args,start,quick_copy,run)
+            run.finish(name,info)
+            return name,info
+        except BaseException:
+            run.save(state='interrupted')
+            raise
+
+def _attempt(args,start,quick_copy,run):
+    try:return _render(*args,quick_copy=quick_copy,run=run)
     except EncoderFailed as e:
         # Restart on one codec. Never concatenate mixed streams or alias CPU and HW caches.
-        name,info=_render(*args,force_cpu=True)
+        run.save(shots={})
+        name,info=_render(*args,force_cpu=True,run=run)
         info['speed'].update(fallback_from=str(e),seconds=round(time.perf_counter()-start,3))
         return name,info
 
-def _render(pool,seq,folder,width,progress,on_shot,target=-16,ratio="9:16",prepare_draft=False,hw_encode=False,force_cpu=False,quick_copy=False):
+def _render(pool,seq,folder,width,progress,on_shot,target=-16,ratio="9:16",prepare_draft=False,hw_encode=False,force_cpu=False,quick_copy=False,run=None):
     cache=folder/'cache';cache.mkdir(exist_ok=True)
     start=time.perf_counter()
     grading.verify(seq,pool,folder)
@@ -565,7 +593,7 @@ def _render(pool,seq,folder,width,progress,on_shot,target=-16,ratio="9:16",prepa
     chosen=accelerate.video_encoder_args(width,hw_encode=hw_encode,force_cpu=force_cpu or sparse)
     if quick_copy and width==1080 and not force_cpu:chosen=([],'h264_copy')
     _,active_enc=chosen
-    key=digest([RENDER_REV,continuity.REV,media_color.REV,ratio,width,target if width==1080 else None,seq,[pool[ref]['media_key'] for ref in assets]]+([voice.REV,speech['sha256'],target] if speech else [])+([active_enc] if active_enc!='libx264' else []))
+    key=digest([render_identity(),chosen,continuity.REV,media_color.REV,ratio,width,target,prepare_draft,seq,[pool[ref]['media_key'] for ref in assets]]+([voice.REV,speech['sha256'],target] if speech else [])+([active_enc] if active_enc!='libx264' else []))
     if sparse:key=digest(['shot-preview-1',key])
     def details(name):
         return dict(media_report=media_color.render_log(pool,assets,folder,name,preview and not sparse,grading.report(seq)),
@@ -577,7 +605,7 @@ def _render(pool,seq,folder,width,progress,on_shot,target=-16,ratio="9:16",prepa
         name,info=hit
         progress(n,n,'复用已校验的输出')
         return name,dict(info,**details(name),speed=dict(seconds=round(time.perf_counter()-start,3),cached=len(seq),workers=0,encoder=active_enc,output_reused=True,audio_reused=True))
-    audio_key=digest(['voice-05',continuity.REV,media_color.REV,'audio',width,target if width==1080 else None,[(c.get('_audio_start'),c.get('_audio_duration'),pool[c['source']]['sha256'],pool[c['source']]['tools'],c['start'],c['end'],c['volume'],c.get('voice_window'),b-a) for c,(a,b) in zip(seq,bounds)]])
+    audio_key=digest(['voice-06',RENDER_REV,continuity.REV,media_color.REV,'audio',width,target if width==1080 else None,[(c.get('_audio_start'),c.get('_audio_duration'),pool[c['source']]['sha256'],pool[c['source']]['tools'],c['start'],c['end'],c['volume'],c.get('voice_window'),c.get('_join_in'),c.get('_join_out'),b-a) for c,(a,b) in zip(seq,bounds)]])
     if sparse:audio_key=digest(['shot-preview-1',audio_key])
     audio_hit=None if speech else reusable(folder,audio_key)
     unique={};paths=[None]*len(seq)
@@ -610,12 +638,14 @@ def _render(pool,seq,folder,width,progress,on_shot,target=-16,ratio="9:16",prepa
                 hits+=len(ix) if cached else len(ix)-1
                 for i in ix:
                     paths[i]=path;done+=1
+                    if run:run.record(i,path,cached or i!=ix[0])
                     progress(done,n,('复用 ' if cached else '完成 ')+seq[i]['id']+f'  ·  {done}/{len(seq)}')
                     thumbs.append(still_pool.submit(on_shot,i,seq[i],path))
             for t in thumbs:t.result()
         except BaseException:
             for task in tasks:task.cancel()
             raise
+    if run:run.save(stage='assembly')
     name=('master-' if width==1080 else 'preview-')+uuid.uuid4().hex[:10]+'.mp4'
     output=folder/name
     with tempfile.TemporaryDirectory(dir=cache) as tmp:

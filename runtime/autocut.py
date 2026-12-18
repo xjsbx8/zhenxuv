@@ -37,21 +37,22 @@ def install(env):
         ['action'])
 
 def narration(p,ref,model):
-    import accelerate, auto_asr
+    import accelerate, auto_asr, render_book as book
     m=p.pool[ref]
     if not m.get('audio'):
         raise ValueError('主素材须包含口播音轨')
     key=lm.digest(['asr-64.3',m['sha256'],model])
     cache_name='speech-'+key+'.json'
     path=p.folder/cache_name
-    if path.exists():
+    if book.valid(path):
         return json.loads(path.read_text('utf8'))
     if accelerate.enabled():
         for shared_cand in media_color.sibling_caches(p.folder,cache_name):
             try:
+                if not book.valid(shared_cand):continue
                 cached=json.loads(shared_cand.read_text('utf8'))
                 if cached.get('words'):
-                    media_color.write(path,cached)
+                    book.store(path,cached)
                     return cached
             except (OSError,ValueError,TypeError):continue
     cfg=dict(path=str(lm.verified(m)),spans=m['speech'],model=model)
@@ -70,11 +71,11 @@ def narration(p,ref,model):
         data=auto_asr.decode(**cfg)
     if not data.get('words'):
         raise ValueError('本机未识别到口播，已停止自动剪辑')
-    media_color.write(path,data)
+    book.store(path,data)
     sc=media_color.shared_cache_dir()
     if sc is not None and accelerate.enabled():
         try:
-            if not (sc/cache_name).exists():media_color.write(sc/cache_name,data)
+            if not book.valid(sc/cache_name):book.store(sc/cache_name,data)
         except OSError:pass
     return data
 

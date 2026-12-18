@@ -98,7 +98,7 @@ def filters(zones,w,h):
 def prepare(p,plan,token):
     import live_media as lm
     m=idx.video(p,plan['source'])
-    if not plan['zones']:raise ValueError('尚未选择区域，请指定 zones')
+    if not plan['zones'] and not (plan.get('dynamic') and plan.get('ranges')):raise ValueError('尚未选择区域，请指定 zones')
     if m['color']['state'] in ('pending','blocked'):raise ValueError('请先确认原片色彩解释')
     src=lm.verified(m)
     if media_color.sha256(src)!=m['sha256']:raise ValueError('素材已变化')

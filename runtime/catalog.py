@@ -377,7 +377,7 @@ def mix(env,data,pairs,a):
             files[v['path']]=v['sha'];order.append(v)
     for path,sha in files.items():
         if hashfile(Path(path))!=sha:raise ValueError('素材已改变，请重新索引')
-    env.execute('frame_open',dict(files=list(files),**({'library':a['library']} if a.get('library') else {}),show=a.get('show',True),name='首口试吃 · 同款特写',ratio=a.get('ratio','9:16')))
+    env.execute('frame_open',dict(files=list(files),**({'library':a['library']} if a.get('library') else {}),show=a.get('show',False),name='首口试吃 · 同款特写',ratio=a.get('ratio','9:16')))
     p=env.STORE;keys={m['path']:k for k,m in p.pool.items()}
     p._director_upload=dict(grant,project=p.key,session=uuid.uuid4().hex)
     p.update()

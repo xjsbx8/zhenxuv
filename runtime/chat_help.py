@@ -11,8 +11,11 @@ TOPICS = (
      'open import projects status inspect monitor playback'),
     ('自动剪辑和编导 Skill', '怎么剪 剪一条 自动剪辑 自动剪 自主剪辑 自主编导 编导 skill 技能 口播 初剪 一键剪辑 分镜 智能剪辑 m09',
      '把素材和自己的编导 Skill 文件发到当前对话，说明受众、时长、比例和要保留的内容。Agent 会先为当前工程激活附件，再选镜、出分镜和审片稿。切换工程或重连后需要重新激活。没有 Skill 也能查看素材、按指定时间剪切和导出。',
-     '按我上传的 Skill，把口播和录屏剪成 30 秒竖屏教程。前两秒展示结果，保留人物小窗，先给我预览。',
+     '按我上传的 Skill，把口播和录屏剪成 30 秒竖屏教程。前两秒展示实际操作，保留人物小窗，先给我预览。',
      'skill autocut direct evidence apply decide'),
+    ('口播和录屏混剪', '口播录屏 多段口播 录屏混剪 口播混剪 静默剪辑 网页预览 配音教程 切换页面 重复画面',
+     '把本次编导 Skill、口播视频或独立配音和录屏发给 Agent。切换页面要有前后状态，上传时保留操作界面，完整成品集中展示一次。它会按分句核对操作画面、排除疑似空白和加载段，一次输出视频、字幕和审片拼图。默认不打开浏览器。重连时用工程编号续接，不沿用编导授权。',
+     '用这两段口播和录屏剪竖屏教程，按我的 Skill 选画面，讲到哪里演示到哪里。', 'tutorial'),
     ('短片快剪', '极速剪辑 快剪 拼接 顺序拼接 快速拼接 直接拼起来 原样拼接',
      '发来短视频，说明顺序、画幅和是否保留原声。顺序已定可以一次拼接。若要我挑镜，请附上编导 Skill，我会看候选画面再返回镜头编号。需要字幕或打码时走常规流程。',
      '把这六段按上传顺序拼成竖屏，保留原声，不加包装。',
@@ -142,6 +145,8 @@ def answer(query,tools):
         return '\n'.join(f'- **{row[0]}**　'+ '、'.join('frame_'+k for k in row[4].split()) for row in TOPICS)
     if any(term in q for term in ('全功能','所有功能','完整功能','全部功能','完整菜单','功能大全','功能列表','功能清单','功能一览')) or q in ('菜单','目录','/helpall','all','功能'):
         return '**zhenxuv 功能菜单**\n\n'+'\n'.join(f'- **{r[0]}**　{r[3]}' for r in TOPICS)+'\n\n自主编导和自动混剪需要上传编导 Skill。可以按功能名继续问。'
+    if re.search('口播.*录屏|录屏.*口播|录屏混剪|口播混剪|多段口播|静默剪辑|网页预览 配音教程 切换页面 重复画面',q) and not re.search('打码|隐私|遮住|批量',q):
+        return guide(next(row for row in TOPICS if row[4]=='tutorial'))
     if re.search('配音|旁白',q) and re.search('字幕|分镜|素材|剪映|srt',q):
         return guide(next(row for row in TOPICS if row[4]=='story'))
     scores=[]

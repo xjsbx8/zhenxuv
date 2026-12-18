@@ -185,7 +185,7 @@ def choose(rows,items,hints):
     return rows
 
 
-def validate_assets(p,story):
+def validate_assets(p,story,env):
     a=story['options']
     narration=p.pool[a['source']]
     if catalog.hashfile(lm.verified(narration))!=story['voice_hash'] or narration['sha256']!=story['voice_hash']:
@@ -193,7 +193,14 @@ def validate_assets(p,story):
     sub=lm.media(story['srt'],{'.srt','.vtt'})
     if catalog.hashfile(sub)!=story['sub_hash']:raise ValueError('字幕已改变，请重新规划')
     selected=story['selected']
-    current={x['id']:x for x in collect(p,a)}
+    if 'fusion' in story:
+        import rhythm
+        data=story['fusion']
+        if data['profile'] and rhythm.brief(env,data['profile']['profile'])!=data['profile']:
+            raise ValueError('参考片档案变化，请重新规划')
+        if (getattr(p,'_fast',None) or {}).get('plan')!=data['plan']:raise ValueError('需重新准备素材')
+        current={k:dict(kind='screen',source=v['source'],sha=p.pool[v['source']]['sha256']) for k,v in selected.items()}
+    else:current={x['id']:x for x in collect(p,a)}
     checked=set()
     for ident,x in selected.items():
         if current.get(ident)!=x:raise ValueError('候选被排除、更新或离线，请重新规划 '+ident)
@@ -264,7 +271,12 @@ def assemble(p,story):
             if path not in sources:sources[path]=p.add([path])[0]
             key=sources[path]
             if x['kind']=='library' and p.pool[key]['sha256']!=x['sha']:raise ValueError('导入的素材版本不符')
-        c=dict(source=a['source'],start=cue['left'],end=cue['right'],overlay=key,overlay_start=cue['at'],
+        offset=cue['at']
+        if cue.get('rate',1)<1:
+            from fusion import conform
+            key=conform(p,key,cue)
+            offset=0
+        c=dict(source=a['source'],start=cue['left'],end=cue['right'],overlay=key,overlay_start=offset,
                layout='cover',fit='auto',volume=1,motion=dict(enabled=False))
         if a.get('captions',True):c.update(story_line=True,caption=cue['text'],caption_window=cue['window'])
         seq.append(c)
@@ -294,18 +306,20 @@ def command(env,a):
     if not story or token!=a.get('plan') or story['session']!=access.require(p)['session'] or p.ratio!=story['ratio']:
         raise ValueError('分镜或授权已改变，请重新规划')
     if any('missing' in row for row in story['rows']):raise ValueError('仍有缺镜，不能交付')
-    validate_assets(p,story)
+    validate_assets(p,story,env)
     if action=='preview':
         if 'timeline' not in story:
             if fingerprint([p.key,p.version,p.ratio,p.seq])!=story['base']:raise ValueError('工程已变化，请重新规划')
             assemble(p,story)
             story['timeline']=check(p,story)
         if check(p,story)!=story['timeline']:raise ValueError('时间轴已改变')
-        result=p.preview(width=540)
+        result=p.preview(width=1080 if 'fusion' in story and a.get('quality')=='master' else 540)
+        story['blocked']=bool(result['continuity']['blocked'] or result['editorial']['blocked'])
         story['preview']=catalog.hashfile(Path(result['file']))
         return dict(project=p.key,plan=token,revision=p.version,preview=result['file'],seconds=result['seconds'],
                     blocked=result['continuity']['blocked'] or result['editorial']['blocked'],
                     review=story['preview'],next='用 frame_review 核对全部镜头。确认画面与口播一致后提交 review 和 seen。')
+    if story.get('fusion') and story.get('blocked'):raise ValueError('预览存在阻断问题，请重新规划')
     if not story.get('preview') or a.get('review')!=story['preview'] or a.get('revision')!=p.version or check(p,story)!=story['timeline']:
         raise ValueError('需要核对当前分镜预览与版本')
     if sorted(a.get('seen',[]))!=list(range(1,len(story['rows'])+1)):
@@ -317,6 +331,7 @@ def command(env,a):
     manifest=dict(project=p.key,plan=token,voice=story['voice_hash'],subtitles=story['sub_hash'],
                   timeline=story['timeline'],review=story['preview'],shots=[
                       dict(row,sha256=story['selected'][row['clip']]['sha']) for row in story['rows']])
+    if 'fusion' in story:manifest['fusion']=story['fusion']
     dest=Path(result['path'])/'zhenxuv-story.json'
     dest.write_text(json.dumps(manifest,ensure_ascii=False,indent=2),'utf8')
     return dict(result,manifest=str(dest))

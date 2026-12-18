@@ -20,18 +20,15 @@ try:
     send('notifications/initialized',{})
     tools=send('tools/list',{},2)['tools']
     print('已连接本机 MCP，共',len(tools),'个工具。正在运行固定演示。')
-    show='--test' not in sys.argv
+    show='--show' in sys.argv
     result=send('tools/call',{'name':'frame_text_demo','arguments':{'show':show},'_meta':{'progressToken':'demo'}},3)
     text=result['content'][0]['text']
     if result.get('isError'):raise RuntimeError(text)
     data=json.loads(text)
     print('预览',data['file'],'\n监看',data['viewer'])
     if show:input('按 Enter 结束监看。\n')
-    else:
-        import urllib.request
-        get=urllib.request.build_opener(urllib.request.ProxyHandler({})).open
-        state=json.load(get(data['viewer']+'state'))
-        assert state['phase']=='ready' and len(state['seq'])==7 and len(state['script']['changes'])==5 and state['previous']['video']
+    elif '--test' in sys.argv:
+        assert not data['viewer']
         assert Path(data['file']).is_file()
         print('PASS')
 finally:

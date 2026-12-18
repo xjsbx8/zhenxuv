@@ -356,7 +356,7 @@ def start(env,a):
 def demo(env,a):
     """An authored example, not a model call. Word onsets came from the speech synthesizer."""
     files=[str(env.ROOT/'sample'/q) for q in ('Talk.mp4','screen.mp4')]
-    env.execute('frame_open',dict(name='文稿精剪 · 导出字幕',files=files,show=a.get('show',True),ratio=a.get('ratio','9:16')))
+    env.execute('frame_open',dict(name='文稿精剪 · 导出字幕',files=files,show=a.get('show',False),ratio=a.get('ratio','9:16')))
     p=env.STORE
     rows=json.loads((env.ROOT/'sample/Narration.json').read_text('utf8'))
     for i,c in enumerate(rows):
