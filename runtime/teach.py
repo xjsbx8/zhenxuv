@@ -205,6 +205,9 @@ if __name__=='__main__':
         import journey
         if cfg['op']=='survey':save(out/'index.json',journey.survey(cfg))
         else:save(out/'report.json',journey.render(cfg))
+    elif cfg['op']=='production':
+        import transfer_edit
+        save(out/'report.json',transfer_edit.render(cfg,out))
     elif cfg['op']=='reverse':
         import reverse_cut
         save(out/'index.json',reverse_cut.inspect(cfg,out))

@@ -24,20 +24,33 @@ def view(v,cfg):
  x,y=np.minimum(rect,end)[:2]
  w,h=np.maximum(rect[:2]+rect[2:],end[:2]+end[2:])-[x,y]
  filt=f'format=yuv444p,crop={w}:{h}:{x}:{y}'
+ desk=v.get('mode')=='desk'
  full=v.get('mode','card')!='card'
  scale=min(1080/rect[2],1920/rect[3]) if full else min(954/rect[2],348/rect[3])
  W,H=map(round,rect[2:]*scale)
  if t==s:seq=frames(src,s,1,filt,w,h)
  else:seq=frames(src,s,n,f'fps={min(90,n/(t-s))},'+filt,w,h)
+ if desk:
+  l0,r0=v['gap']
+  scale=min(982/(w-r0+l0),1050/h)
+  W,H=round((w-r0+l0)*scale),round(h*scale)
  if v.get('mode')=='wipe':
   original=cv.resize(next(frames(src,v['before'],1,filt,w,h)),(W,H),interpolation=cv.INTER_CUBIC)
- last=None
+ last=None;stable=None
  for i in range(n):
   last=next(seq,last)
   if last is None:raise ValueError('录屏无有效帧')
   k=smooth((i/max(n-1,1)-.12)/.59)
   l,u,r,d=np.round(rect+(end-rect)*k).astype(int)
-  tile=cv.resize(last[u-y:u-y+d,l-x:l-x+r],(W,H),interpolation=cv.INTER_CUBIC)
+  crop=np.hstack([last[:,:l0],last[:,r0:]]) if desk else last[u-y:u-y+d,l-x:l-x+r]
+  tile=cv.resize(crop,(W,H),interpolation=cv.INTER_CUBIC)
+  if cfg.get('library') and not full:
+   # A dialogue can clear the card for a few frames after the click.
+   mini=cv.cvtColor(cv.resize(tile,(120,54),interpolation=cv.INTER_AREA),cv.COLOR_BGR2GRAY)
+   if int(mini.max())-int(mini.min())<16 or mini.std()<1.65:
+    if stable is None:raise ValueError('录屏卡片起始为空白，请换图号或缩短窗口')
+    tile=stable.copy()
+   else:stable=tile.copy()
   if v.get('mode')=='wipe':
    edge=int(W*smooth((i/30-.65)/.84))
    tile[:,edge:]=original[:,edge:]
@@ -68,33 +81,61 @@ def audio(cfg,edits,out):
   a[:400]*=np.linspace(0,1,400);a[-550:]*=np.linspace(1,0,550)
   tracks.append(a)
  voice=np.concatenate(tracks)
+ mapping=None
+ if cfg['plan'].get('arc') is True:
+  import film_arc
+  curve,mapping,voice=film_arc.plan(edits,tracks)
+  film_arc.emit(out,curve,mapping)
+  cfg['_arc']=curve
+ if mapping and len(mapping)+24<=cfg.get('limit',14400)*30 and edits[-1].get('views') and edits[-1]['views'][-1].get('mode')=='wipe':
+  voice=np.pad(voice,(0,24*1600))
+  mapping.extend([mapping[-1]]*24)
+  curve[-1]['hold_frames']=24
+  curve[-1]['frames'][1]+=24
+  edits[-1]['output_n']+=24
+  film_arc.emit(out,curve,mapping)
  if cfg.get('music') and len(tracks)>1:
-  bed=read(cfg['music']);start=len(tracks[0]);size=len(voice)-start
+  bed=read(cfg['music']);start=int(cfg['plan'].get('music_in',len(tracks[0])/48000)*48000);size=len(voice)-start
+  if not 0<=start<len(voice):raise ValueError('音乐入点超出成片')
   bed=np.resize(bed,size);u=np.arange(size)/48000
+  if mapping is not None:bed=bed*film_arc.envelope(curve,len(voice))[start:]
   voice[start:]+=bed*(.009/(np.sqrt(np.mean(bed*bed))+.00001))*np.minimum(1,np.minimum(u/.38,(size/48000-u)/.78))
  (.94*np.tanh(voice*1.13)).astype('<f4').tofile(out/'sound.raw')
+ return mapping
 
-def compose(e,cfg,indices=None):
+MASTER=['-vf','scale=out_color_matrix=bt709:out_range=tv,setsar=1','-c:v','libx264','-threads','6','-preset','veryfast','-crf','16','-pix_fmt','yuv420p','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-color_range','tv']
+def compose(e,cfg,indices=None,window=None):
  start=e['span'][0];n=e['n'];take=e['take']
  rows=[]
  for at,s in e['captions']:
   rows.append((round((at-start)*30),label(s,cfg['font'],min(61,int(935/len(s))),'#fffdf9',3)))
  views=e.get('views',[])
+ if any(v.get('mode')=='desk' for v in views):desk_title=label('操作实录' if cfg.get('library') else '修图过程示例',cfg['font'],43,'#efefef',1)
  sources=[view(v,cfg) for v in views]
+ # One bounded frame of lookahead per upcoming overlay.
+ pending={}
+ def schedule(j):
+  if cfg.get('_pool') and j<len(sources) and j not in pending:
+   pending[j]=cfg['_pool'].submit(next,sources[j],None)
+ schedule(0)
  chain=cfg['chains'][take]
  vf='fps=30,scale=1080:1920:force_original_aspect_ratio=increase:flags=lanczos,crop=1080:1920'+(','+chain if chain else '')
  def actor():
-  if indices is None:yield from frames(cfg['takes'][take],start,n,vf,1080,1920)
+  if window is not None:
+   left,right=window
+   vf_local=vf.replace('fps=30,',f'fps=30,trim=start_frame={left}:end_frame={right},setpts=PTS-STARTPTS,',1)
+   yield from frames(cfg['takes'][take],start,right-left,vf_local,1080,1920)
+  elif indices is None:yield from frames(cfg['takes'][take],start,n,vf,1080,1920)
   else:
    for i in indices:yield next(frames(cfg['takes'][take],start+i/30,1,vf,1080,1920))
  prev=[-1]*len(views);tiles=[None]*len(views)
  masks={}
- for index,base in zip(range(n) if indices is None else indices,actor()):
+ for index,base in zip(range(*window) if window is not None else range(n) if indices is None else indices,actor()):
   t=start+index/30
   im=base.copy()
   # Reserve space for the entire take, so the face stays still between overlays.
   if any(v.get('mode','card')=='card' for v in views):
-   shift=176
+   shift=165
    im[:-shift]=base[shift:]
    tail=cv.resize(cv.GaussianBlur(cv.resize(base[-480:],(54,24)),(15,15),4),(1080,480))
    tail=(tail*np.linspace(.86,.38,480,dtype="f")[:,None,None]).astype("uint8")
@@ -105,12 +146,32 @@ def compose(e,cfg,indices=None):
    lo,hi=v['span']
    if not lo<=t<hi:continue
    while prev[j]<round((t-lo)*30):
-    tiles[j]=next(sources[j],tiles[j]);prev[j]+=1
+    if j in pending:
+     tiles[j]=pending.pop(j).result()
+     schedule(j+1)
+    else:tiles[j]=next(sources[j],tiles[j])
+    prev[j]+=1
    tile=tiles[j];h,w=tile.shape[:2]
    if v.get('mode','card')!='card':
+    im_actor=im
     im=cv.resize(cv.GaussianBlur(cv.resize(tile,(54,96)),(17,17),6),(1080,1920))
     y=(1920-h)//2;x=(1080-w)//2
-    im[y:y+h,x:x+w]=tile
+    if v.get('mode')=='desk':
+     im=cv.convertScaleAbs(im,alpha=.48)
+     if cfg.get('_arc'):
+      # Progressively favour the control panel without losing the image.
+      phase=smooth((t-lo-.95)/2.8)*(1-smooth((t-lo-4.9)/1.58))
+      sw=int(w*(1+.19*phase));sh=int(h*(1+.19*phase))
+      tile=cv.resize(tile,(sw,sh),interpolation=cv.INTER_CUBIC)[(sh-h)//3:(sh-h)//3+h,sw-w:]
+      tile=cv.LUT(tile,np.uint8(255*(np.arange(256)/255)**.83))
+      bar=int(w*(t-lo)/(hi-lo))
+      cv.line(im,(x,1340),(x+w,1340),(86,86,86),3)
+      cv.line(im,(x,1340),(x+bar,1340),(213,225,226),3)
+     y=1328-h
+     im[y:y+h,x:x+w]=tile
+     paste(im,desk_title,540,y-67)
+     im=cv.addWeighted(im_actor,1-min(smooth((t-lo)/.2),smooth((hi-t)/.22)),im,min(smooth((t-lo)/.2),smooth((hi-t)/.22)),0)
+    else:im[y:y+h,x:x+w]=tile
    else:
     fade=min(smooth((t-lo+.035)/.19) if not j or views[j-1]['span'][1]<lo else 1,smooth((hi-t)/.16) if j+1==len(views) or views[j+1]['span'][0]>hi else 1)
     y=int(1342-h+26*(1-fade));x=(1080-w)//2
@@ -123,31 +184,55 @@ def compose(e,cfg,indices=None):
     dst=im[y:y+h,x:x+w];m=masks[h,w]
     cv.copyTo(tile if fade>=1 else cv.addWeighted(tile,fade,dst,1-fade,0),m,dst)
   for a,tile in reversed(rows):
-   if index>=a:paste(im,tile,540,1415);break
+   if index>=a:
+    gain=1
+    if cfg.get('_arc') and views and views[-1].get('mode')=='wipe':
+     gain=smooth((n-index-6)/5)
+    paste(im,tile,540,1415,gain)
+    break
   yield im
+ for stream in sources:stream.close()
 
 def render(cfg,out):
  t=time.time()
  data=json.loads((out/'index.json').read_text('utf8'))
- cuts=build(data,cfg['plan'],cfg.get('limit',14400))
- audio(cfg,cuts,out)
+ cuts=build(data,cfg['plan'],cfg.get('limit',14400),cfg.get('library',False))
+ mapping=audio(cfg,cuts,out)
+ total=len(mapping) if mapping is not None else sum(e['n'] for e in cuts)
+ keep=set(mapping) if mapping is not None else None
  dest=out/'口播精剪.mp4';tmp=out/'writing.mp4'
- p=sp.Popen(['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','bgr24','-s','1080x1920','-r','30','-i','-','-f','f32le','-ar','48000','-ac','1','-i',out/'sound.raw','-vf','scale=out_color_matrix=bt709:out_range=tv,setsar=1','-c:v','libx264','-threads','6','-preset','veryfast','-crf','16','-pix_fmt','yuv420p','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-color_range','tv','-c:a','aac','-b:a','192k','-movflags','+faststart',tmp],stdin=sp.PIPE)
+ force=[]
+ if cfg.get('library'):
+  import splice15
+  force=splice15.flags(splice15.idrs(cuts,mapping or list(range(total))))
+ p=sp.Popen(['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','bgr24','-s','1080x1920','-r','30','-i','-','-f','f32le','-ar','48000','-ac','1','-i',out/'sound.raw',*MASTER,*force,'-c:a','aac','-b:a','192k','-movflags','+faststart',tmp],stdin=sp.PIPE)
+ from concurrent.futures import ThreadPoolExecutor
+ pool=ThreadPoolExecutor(1)
+ if cfg.get('library'):cfg['_pool']=pool
  try:
   for e in cuts:
    count=0
    for im in compose(e,cfg):
-    p.stdin.write(im);count+=1
+    if keep is None or e['at']+count in keep:p.stdin.write(im)
+    count+=1
+   if e is cuts[-1] and mapping:
+    for _ in range(cfg['_arc'][-1].get('hold_frames',0)):p.stdin.write(im)
    if count!=e['n']:raise ValueError('口播帧数不足')
- finally:p.stdin.close();p.wait()
+ finally:
+  pool.shutdown(wait=True)
+  cfg.pop('_pool',None)
+  p.stdin.close();p.wait()
  if p.returncode:raise ValueError('编码失败')
  r=[]
- for i,im in enumerate(frames(tmp,0,sum(e['n'] for e in cuts)+1,'scale=144:256',144,256)):
+ streams=json.loads(sp.check_output(['ffprobe','-v','error','-show_entries','stream=codec_type,duration,nb_frames,width,height','-of','json',tmp]))['streams']
+ if len(streams)!=2 or any(abs(float(v['duration'])-total/30)>.05 for v in streams):raise ValueError('音画时长校验失败')
+ for i,im in enumerate(frames(tmp,0,total+1,'scale=144:256',144,256)):
   if im.std()<3:raise ValueError('检测到纯色帧')
   if i%15==0:r.append(im)
- if i+1!=sum(e['n'] for e in cuts):raise ValueError('校验失败')
+ if i+1!=total:raise ValueError('校验失败')
  while len(r)%8:r.append(r[0]*0)
  (out/'check.jpg').write_bytes(cv.imencode('.jpg',np.vstack([np.hstack(r[j:j+8]) for j in range(0,len(r),8)]),[1,93])[1])
  tmp.replace(dest)
- return dict(file=str(dest),frames=i+1,seconds=(i+1)/30,cuts=cuts,render_check=time.time()-t)
+ return dict(arc=cfg.get('_arc'),file=str(dest),frames=i+1,seconds=(i+1)/30,cuts=cuts,render_check=time.time()-t)
+
 

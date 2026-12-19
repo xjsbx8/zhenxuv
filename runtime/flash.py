@@ -5,7 +5,8 @@ import taste,editorial_arc
 import render_book as book
 from media_color import write,sha256
 
-GUIDE=('口播+录屏用 frame_flash。用户上传编导 Skill 后 prepare 一次，传 speakers、screens 绝对路径和 skill_path。'
+GUIDE=('局部改字、换录屏用 patch，传上次 review 的 job、同一 skill_path、approved=true 和 patch_json 字符串。字幕与录屏各从 1 编号，rect 为原图像素，sample 为源秒。'
+       '多条真人口播优先 scan 传 speakers、可选 screens、用户 skill_path，按编号看图后 direct 传 brief_json。running 仅 wait。旧流程口播+录屏用 frame_flash。用户上传编导 Skill 后 prepare 一次，传 speakers、screens 绝对路径和 skill_path。'
        'running 只用 wait 和 job，不重复开工程，不写脚本，不打开网页。prepared 必须看图后用 finish，'
        '带上 job、原 skill_path、citations、rationale、matches，勿猜时间码。看不到图就报告。'
        '只按明确要求用 revise 删句或全屏原开头。proof_only 只能审片。')
@@ -14,7 +15,7 @@ def install(e):
     match=e.obj(dict(line=e.I,window=S,seen=S,before=S,after=S,subject=S,purpose=e.enum('action','context','detail','result'),
                      caption=S,heard_original=S),['line'])
     e.tool('flash',GUIDE+' 返修和续接都要原附件。重测传 fresh=true。wait 默认等 18 秒。',dict(
-        action=e.enum('prepare','wait','finish','revise','status','resume'),job=S,speakers=arr(S),screens=arr(S),
+        brief_json=S,patch_json=S,approved=e.B,music_path=S,action=e.enum('scan','direct','patch','prepare','wait','finish','revise','status','resume'),job=S,speakers=arr(S),screens=arr(S),
         skill_path=S,reference=S,actor_mode=e.enum('auto','off'),quality=e.enum('final','preview'),
         matches=arr(match),citations=arr(S),rationale=S,preserve_opening=e.B,drop_lines=arr(e.I),
         style=taste.schema(e,taste.TUTORIAL),wait_seconds=e.I,fresh=e.B),['action'])
@@ -89,6 +90,15 @@ def wait(root,seconds):
     if d['status']!='ready':return d
     payload=read_result(root)
     if payload.get('taste',{}).get('profile',taste.owner())!=taste.owner():raise ValueError('任务来自另一个偏好配置')
+    if payload.get('lane')=='15':
+        import tutorial
+        if payload.get('file') and not book.valid(root/'口播精剪.mp4'):raise ValueError('成片校验失败')
+        pictures=[]
+        for i in range(payload.pop('pictures')):
+            f=root/(str(i)+'.jpg')
+            if not book.valid(f):raise ValueError('图片已变化')
+            pictures.append(f.read_bytes())
+        return tutorial.message(dict(payload,job=root.name,elapsed=d['elapsed']),pictures)
     current=book.read(root.parent.parent/payload['project']/'session.json')
     if current.get('version')!=payload['revision']:
         return receipt(root.name,'stale',project=payload['project'],next='工程已有更新，请核对最新任务和版本')
@@ -112,6 +122,32 @@ def request(env,a,root):
     if not a.get('skill_path'):raise ValueError('请附用户上传并授权的编导 Skill 原文件')
     skill=Path(a['skill_path'])
     if not skill.is_absolute() or str(skill).startswith('\\\\') or not skill.is_file():raise ValueError('需要本机 Skill 文件')
+    if op=='scan':
+        if not a.get('speakers'):raise ValueError('需要口播素材')
+        paths=[env.media(x) for x in a['speakers']+a.get('screens',[])]
+        if set(a)-{'action','speakers','screens','skill_path','wait_seconds','fresh'}:raise ValueError('scan 只接收原片与本次 Skill')
+        return dict(action=op,speakers=a['speakers'],screens=a.get('screens',[])),[(str(p),p.stat().st_size,p.stat().st_mtime_ns) for p in paths]
+    if op=='patch':
+        if set(a)-{'action','job','skill_path','approved','patch_json','wait_seconds'} or a.get('approved') is not True:
+            raise ValueError('patch 只接受 job、原 Skill、approved=true、patch_json 和等待时间')
+        parent=root/clean_id(a.get('job',''))
+        prior=read_result(parent)
+        if prior.get('lane')!='15' or prior['status']!='review':raise ValueError('使用 direct 或 patch 返回的 review 任务')
+        patch=json.loads(a['patch_json'])
+        if not isinstance(patch,dict) or not patch:raise ValueError('需要字幕或录屏变更')
+        return dict(action=op,job=parent.name,patch=patch,approved=True),[sha256(parent/'result.json')]
+    if op=='direct':
+        parent=root/clean_id(a.get('job',''))
+        prior=read_result(parent)
+        if prior['status']!='indexed' or not a.get('approved') or not a.get('citations') or not a.get('rationale'):raise ValueError('先核对 scan 图片及 Skill')
+        if set(a)-{'action','job','brief_json','citations','rationale','approved','music_path','skill_path','wait_seconds'}:raise ValueError('direct 存在多余参数，详见 M15.4 文档')
+        if not set(a['citations'])<={r[0] for r in prior['skill']}:raise ValueError('请使用本轮 scan 提供的 Skill 引用编号')
+        if not a.get('brief_json'):raise ValueError('缺少编导 brief_json')
+        args={k:a[k] for k in ('action','job','brief_json','citations','rationale','approved')}
+        inputs=[]
+        if a.get('music_path'):
+            f=env.media(a['music_path']);args['music_path']=str(f);inputs.append((str(f),f.stat().st_size,f.stat().st_mtime_ns))
+        return args,inputs
     if op=='prepare':
         if not a.get('speakers') or not a.get('screens'):raise ValueError('按叙事顺序传口播 speakers 与录屏 screens')
         assets=[env.media(x) for x in a['speakers']+a['screens']]
@@ -166,7 +202,7 @@ def command(env,a):
         params,inputs=request(env,a,base)
         req=dict(params=params,inputs=inputs,skill=sha256(a['skill_path']),version=env.RENDER_REV)
         if op=='prepare':req['taste']=taste.snapshot(taste.TUTORIAL)
-        ident=book.key(req)[:32] if not (a.get('fresh') and op=='prepare') else secrets.token_hex(16)
+        ident=book.key(req)[:32] if not (a.get('fresh') and op in ('prepare','scan')) else secrets.token_hex(16)
         root=base/ident
     root.mkdir(exist_ok=True)
     with lock(root/'submit.lock') as acquired:
@@ -227,6 +263,15 @@ def worker(root,options):
         if req['version']!=env.RENDER_REV:raise ValueError('引擎已变化，请新建任务')
         if sha256(options['skill_path'])!=req['skill']:raise ValueError('附件已变化')
         params=dict(req['params'],skill_path=options['skill_path'])
+        if params['action'] in ('scan','direct','patch'):
+            import fast_direct
+            data,pictures=fast_direct.task(env,params,root,progress)
+            for i,image in enumerate(pictures):
+                dest=root/(str(i)+'.jpg')
+                dest.write_bytes(image);book.seal(dest)
+            book.store(root/'result.json',dict(data,pictures=len(pictures)))
+            write(root/'state.json',dict(info,status='ready',project=data['project'],end=time.time(),stage='完成'))
+            return
         if options['resume'] and info.get('project'):
             folder=env.PROJECTS/info['project']
             if params['action']=='prepare' and book.valid(folder/'tutorial-preparing.json'):

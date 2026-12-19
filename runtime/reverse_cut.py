@@ -68,10 +68,10 @@ def ledger(events,lines):
    prev['explanation_candidates']=list(dict.fromkeys(prev['explanation_candidates']+e['explanation_candidates']))[:6]
  return events
 
-def build(data,plan,limit=14400):
+def build(data,plan,limit=14400,library=False):
  import difflib
  from teach import simplified
- events=data['events'];speech=data['teacher']
+ events=data.get('events',[]);speech=data.get('teacher',[])
  def pick(xs,i):
   if type(i)!=int or not 0<=i<len(xs):raise ValueError('证据编号越界')
   return xs[i]
@@ -79,6 +79,10 @@ def build(data,plan,limit=14400):
   if not isinstance(v,str) or not 4<=len(v.strip())<=240:raise ValueError('缺少具体观察、原因、撤掉的影响或适用条件')
   return v
  rules={}
+ if library:
+  import techniques
+  if plan['rules']:raise ValueError('仅支持已核对的库规则')
+  rules=dict(enumerate(techniques.seed()))
  for r in plan['rules']:
   e=pick(events,r['cut']);line=pick(speech,r['reason'])
   if abs(e['t']-line[0])>45:raise ValueError('讲解距离示范过远，请核对回放')
@@ -113,8 +117,11 @@ def build(data,plan,limit=14400):
     x,y,w,h=rect
     if not (0<=x<x+w<=m['w'] and 0<=y<y+h<=m['h'] and w>=60 and h>=60):raise ValueError('裁切超出画面')
    if 'to' in v and abs(v['rect'][2]/v['rect'][3]-v['to'][2]/v['to'][3])>.03:raise ValueError('运镜不能改变比例')
-   if v.get('mode','card') not in ('card','full','wipe'):raise ValueError('未知布局')
+   if v.get('mode','card') not in ('card','full','wipe','desk'):raise ValueError('未知布局')
    if v.get('mode')=='wipe' and not 0<=v['before']<=m['duration']:raise ValueError('缺少前态')
+   if v.get('mode')=='desk':
+    left,right=v['gap']
+    if not 60<=left<right<=v['rect'][2]-60 or 'to' in v:raise ValueError('请只去掉中间空白区域')
    if 'box' in v:
     x,y,w,h=v['box']
     if not (0<=x<x+w<=1 and 0<=y<y+h<=1):raise ValueError('轮廓超出画面')
