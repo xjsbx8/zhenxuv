@@ -368,7 +368,7 @@ def reusable(folder,key):
                 and record.get('sha256')==media_color.sha256(folder/name)):return name,record['info']
     except (OSError,KeyError,ValueError,TypeError):pass
 
-RENDER_REV='M11.9-'+render_book.code_id()[:20]
+RENDER_REV='M12.2-'+render_book.code_id()[:20]
 @lru_cache(8)
 def _font_sha(p,size,mtime):
     return media_color.sha256(p)

@@ -63,7 +63,10 @@ def tutorial(seq,proof,job,bounds,preserve,enabled):
             if not score:continue
             row=windows[r['window']]
             stop=r['frames'][0]
-            hold=min(60,profile.get('hold_frames',45),bounds[0][1],stop-row['first'])
+            import cut_reason
+            preview=cut_reason.rule(profile,'preview')
+            goal=max(24,round(30*preview['seconds'])) if preview else profile.get('hold_frames',45)
+            hold=min(60,goal,bounds[0][1],stop-row['first'])
             if hold<24:continue
             # Only use a sampled change, never arbitrary dead air before a click.
             if not stop-hold+5<=(row.get('change') or -1)<=stop-7:continue

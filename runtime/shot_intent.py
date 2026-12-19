@@ -6,7 +6,7 @@ import live_media as lm
 import media_color as mc
 import rhythm,lessons
 
-REV='intent-1.3'
+REV='intent-2.1'
 RULES=[
  ('explain','怎么剪|怎麼剪|剪辑|剪輯|讲解|講解|配音|音效|关键[帧针]|關鍵|画面|技法|教程|背景音乐|注意啦|为什么要|作用就是','暂停示例，让观众理解剪法'),
  ('problem','没有|沒[有存]|忘记|忘記|找不到|难题|痛点|担心|不敢|小贵|小貴|丢了','让观众先认出自己的困境'),
@@ -18,7 +18,7 @@ GUIDE=dict(hook='前两秒给与主张相关的实证，证据不足保留原话
 def features(dest,data):
     # Compare the three views and the preceding shot; a visual echo is not an identity.
     import subprocess,sys
-    tmp=dest/'look-2.json'
+    tmp=dest/'look-3.json'
     if not tmp.exists():
         import tempfile
         with tempfile.TemporaryDirectory(dir=dest) as t:
@@ -82,15 +82,19 @@ def build(dest,data,words):
         r['borrow']=r['layer']=='demonstration' and r in evidence and not r['review']
         if r['layer']=='commentary':r['transfer']='学习解释对象与原画的关系，正片不复制点评小窗、波形和讲解文字'
         if r['layer']=='replay':r['transfer']='核实是否为回放，只借鉴强调对象，不复制镜头重复或推拉'
-    eligible=[r for r in evidence if r['layer']=='demonstration']
+    import cut_reason
+    intent_map=cut_reason.enrich(items,rows,notes,words)
+    eligible=[r for r in evidence if r['layer']=='demonstration' and r['borrow']]
     dwell=[r['end']-r['start'] for r in eligible if .60<=r['end']-r['start']<=6]
     counts=Counter(r['role'] for r in eligible)
     if any(r['borrow'] for r in exemplars):
         dwell=[r['end']-r['start'] for r in exemplars if r['borrow'] and r['end']-r['start']<=6] or dwell
-    profile=dict(lessons=lessons.extract(words,notes,rows),profile=data['id'],shots=len(items),reviewed=len(notes),roles=dict(roles),links=links.most_common(6),
+    profile=dict(intent_map=intent_map,lessons=lessons.extract(words,notes,rows),profile=data['id'],shots=len(items),reviewed=len(notes),roles=dict(roles),links=links.most_common(6),
        hold_frames=max(27,min(55,round(30*statistics.median(dwell)))) if dwell else 45,
        preference='detail' if counts['detail']>counts['result'] else 'result',
        examples=[r['shot'] for r in exemplars if r['borrow']][:10],layers=dict(Counter(r['layer'] for r in items)),speech='supplied' if data.get('subtitle_sha256') else 'estimated' if words else 'unavailable')
+    import style_transfer
+    style_transfer.learn(profile,items,rows)
     result=dict(version=REV,profile=profile,shots=items)
     rhythm.write(dest/'intent.json',result)
     return result
@@ -129,8 +133,10 @@ def policy(path):
         if rhythm.read(f.parent/'analysis.json')['sha256']!=sha:continue
         info=rhythm.read(f)
         if info.get('version')!=REV or info['profile'].get('speech')=='unavailable':info=analyze(f.parent,rhythm.read(f.parent/'analysis.json'),path)
-        if info.get('version')==REV:choices.append((info['profile']['reviewed'],f.stat().st_mtime,info['profile']))
-    return max(choices,key=lambda x:x[:2])[2] if choices else {}
+        if info.get('version')==REV:
+            profile=info['profile']
+            choices.append((profile.get('intent_map',{}).get('checked',0),profile['reviewed'],f.stat().st_mtime,profile))
+    return max(choices,key=lambda x:x[:3])[3] if choices else {}
 def resolve(path):
     if not path:return {}
     found=policy(path)

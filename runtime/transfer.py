@@ -6,6 +6,7 @@ import time
 import uuid
 
 import quickcut as q
+import cut_reason
 import rhythm as rr
 import live_media as lm
 
@@ -33,6 +34,10 @@ def prepare(env,a):
     profile=rr.brief(env,key)
     if not profile.get('pattern'):raise ValueError('请先用 frame_reference save 标注参考镜头职责和景别')
     data=rr.read(rr.folder(env,key)/'analysis.json')
+    intent=rr.folder(env,key)/'intent.json'
+    mapping=rr.read(intent)['profile'].get('intent_map',{}) if intent.exists() else {}
+    rules={v['shot']:v for v in mapping.get('rules',[])}
+    if mapping.get('checked') and not rules:raise ValueError('已核对的参考片无可迁移镜头')
     reply=q.command(env,dict(a,mute=a.get('mute',True)))
     p=env.STORE
     plan=p._fast
@@ -40,7 +45,13 @@ def prepare(env,a):
     if any(x['sha256']==data['sha256'] for x in p.pool.values()):
         p._fast=None
         raise ValueError('参考片与目标素材重复，请移除参考片')
-    plan['slots']=[dict(data['shots'][i-1],role=role,scale=scale) for i,role,scale in profile['pattern']]
+    pattern=profile['pattern']
+    if mapping.get('checked'):
+        pattern=[(i,v['role'],v['scale']) for i,v in rules.items()]
+        # Preserve the closing section of longer references within the existing search budget.
+        if len(pattern)>30:
+            pattern=[pattern[round(j*(len(pattern)-1)/29)] for j in range(30)]
+    plan['slots']=[dict(data['shots'][i-1],role=role,scale=scale,intent=rules.get(i)) for i,role,scale in pattern]
     info=json.loads(reply['content'][0]['text'])
     del info['whole'],info['choices']
     info.update(mute=plan['settings']['mute'],reference_slots=len(plan['slots']),
@@ -110,14 +121,20 @@ def segments(p,plan,rows):
     return sorted(options,key=lambda x:x['sig'])
 
 
+def compatible(slot):
+    rule=slot.get('intent')
+    fits=FIT[slot['role']]
+    if rule:return {k:fits.get(k,9) for k in cut_reason.MOVES[rule['move']][2].split()}
+    return fits
+
 def align(slots,options,target):
     """Bounded global search. One observation row can fill at most one slot."""
-    total=sum(s['seconds'] for s in slots if any(x['event'] in FIT[s['role']] for x in options)) or 1
+    total=sum(s['seconds'] for s in slots if any(x['event'] in compatible(s) for x in options)) or 1
     def rank(values,v):
         return sum(1 if a<v else .5 if a==v else 0 for a in values)/len(values)
     beam=[(0.,(),frozenset(),None)]
     for slot in slots:
-        fits=FIT[slot['role']]
+        fits=compatible(slot)
         want=target*slot['seconds']/total
         motion=rank([s['change'] for s in slots],slot['change'])
         candidates=[]
@@ -135,12 +152,14 @@ def align(slots,options,target):
             expanded.append((score,path,used,group))
             for gain,x in candidates:
                 if x['id'] in used or group is not None and group!=x['group']:continue
+                intent=slot.get('intent') or {}
+                if intent.get('move')=='verify' and not any(y['event'] in ('instruction','action') for _,y in path):continue
                 v=score+gain
                 if path:
                     prev,last=path[-1]
                     if last['source']==x['source']:
                         if last['lo']>=x['lo']:continue
-                        v-=1.2
+                        v+=1.3 if intent.get('hold') else -1.2
                     if last['event']==x['event']:v-=1.8
                     if 'unknown' not in (prev['scale'],slot['scale'],last['scale'],x['scale']):
                         v+=.7 if (prev['scale']==slot['scale'])==(last['scale']==x['scale']) else -.7
@@ -191,10 +210,10 @@ def solve(p,plan,rows,prefs):
         if x['lead'] and n>=FPS*1.5:
             first=x['lo']-min(x['lead'],n-FPS)
         cuts.append(dict(id=x['id'],source=x['source'],event=x['event'],scale=x['scale'],
-            reference=slot['id'],role=slot['role'],ref_scale=slot['scale'],ref_s=slot['seconds'],
+            reference=slot['id'],intent=slot.get('intent'),role=slot['role'],ref_scale=slot['scale'],ref_s=slot['seconds'],
             start=round(first/FPS,6),end=round((first+n)/FPS,6),frames=n))
     gaps=[dict(reference=s['id'],role=s['role'],reason='无兼容事件' if not any(
-          x['event'] in FIT[s['role']] for x in options) else '素材已用或分组冲突')
+          x['event'] in compatible(s) for x in options) else '素材已用或分组冲突')
           for s in slots if not any(y['reference']==s['id'] for y in cuts)]
     return dict(plan=plan['plan'],recipe=uuid.uuid4().hex,preferences=prefs,
         reference=plan['profile']['profile'],revision=plan['profile']['revision'],

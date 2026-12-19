@@ -34,6 +34,80 @@ def beats(cfg):
         (Path(cfg['folder'])/f'beats{i//24}.jpg').write_bytes(cv.imencode('.jpg',grid,[1,90])[1].tobytes())
     return dict(pages=math.ceil(len(tiles)/24))
 
+def locate(cfg):
+    x=cfg['candidate'];cap=cv.VideoCapture(cfg['paths'][x['ref']]);cap.set(1,x['first'])
+    a,b,w,h=x['box']
+    frames=[];sharp=[]
+    try:
+        for _ in range(x['last']-x['first']):
+            ok,im=cap.read()
+            if not ok:raise ValueError('操作取证越界')
+            roi=frame(im,[a,b,a+w,b+h])
+            sharp.append(float(cv.Laplacian(cv.resize(roi,(240,60)),cv.CV_32F).var()))
+            frames.append(cv.resize(roi,(72,24),interpolation=cv.INTER_AREA).astype(np.float32))
+    finally:cap.release()
+    arr=np.array(frames)
+    values=[]
+    for i in range(6,len(arr)-7):
+        left=arr[i-6:i-2].mean(0);right=arr[i+3:i+7].mean(0)
+        change=np.abs(right-left).mean(2)
+        support=np.mean(change>17)
+        stability=np.abs(arr[i-6]-arr[i-3]).mean()+np.abs(arr[i+3]-arr[i+6]).mean()
+        if support>.08:values.append((float(change.mean()-.45*stability),i))
+    if not values or max(values)[0]<5:raise ValueError('控件未发生持续变化，换用其他证据')
+    peak=max(values)[1]
+    threshold=np.median(sharp[max(0,peak-8):peak+9])*.24
+    # Reject runs of three or more blurred control samples, allowing one noisy frame.
+    soft=[j for j in range(len(sharp)-2) if max(sharp[j:j+3])<threshold]
+    left=max([j+3 for j in soft if j+3<=peak]+[0])
+    right=min([j for j in soft if j>peak]+[len(sharp)])
+    if any(j<=peak<j+3 for j in soft):raise ValueError('切换本身失焦，请核对其他候选')
+    return dict(change=x['first']+peak,clear=[x['first']+left,x['first']+right])
+
+def returns(cfg):
+    # Confidence signal only. An undetected pair by itself is not evidence of a blink.
+    shifts={}
+    try:
+        xml=Path(cv.data.haarcascades)/'haarcascade_eye.xml'
+        fs=cv.FileStorage(xml.read_text('utf8'),cv.FILE_STORAGE_READ|cv.FILE_STORAGE_MEMORY)
+        eye=cv.CascadeClassifier()
+        try:eye.read(fs.getFirstTopLevelNode())
+        finally:fs.release()
+        if eye.empty():return shifts
+    except (OSError,AttributeError,cv.error):return shifts
+    cap=cv.VideoCapture(cfg['paths'][cfg['host']])
+    try:
+        for t in cfg['cuts']:
+            if t<6:continue
+            cap.set(1,t-6)
+            pair=[]
+            for i in range(18):
+                ok,im=cap.read()
+                if not ok:break
+                small=cv.resize(im,(200,356))
+                g=cv.cvtColor(small[40:165],cv.COLOR_BGR2GRAY)
+                boxes=eye.detectMultiScale(g,1.09,5,minSize=(15,15),maxSize=(60,60))
+                pts=[(x+w/2,y+h/2,w) for x,y,w,h in boxes]
+                pair.append(any(25<x2-x<99 and abs(y2-y)<.30*(x2-x) and .65<w/w2<1.55
+                                for x,y,w in pts for x2,y2,w2 in pts))
+            if len(pair)!=18 or pair[6] or sum(pair[:6])<4:continue
+            for i in range(7,13):
+                if all(pair[i:i+5]):
+                    shifts[str(t)]=i+2-6
+                    break
+    finally:cap.release()
+    return shifts
+
+def band_cost(samples):
+    # Measure both static edges and motion. A moving subject should not disappear under copy.
+    seq=np.stack(samples).astype(np.float32)
+    activity=np.abs(np.diff(seq,axis=0)).mean(0)
+    edges=np.abs(np.diff(seq,axis=2)).mean(0)
+    density=(edges+.8*activity[:,:-1])[:,6:-6].mean(1)
+    h=len(density)
+    return {str(c):round(float(density[round((c-.076)*h):round((c+.076)*h)].mean()/max(1,density.mean())),4)
+            for c in (.20,.29,.55,.60,.63)}
+
 def analyse(cfg):
     work=Path(cfg['folder'])
     results=[];tiles=[]
@@ -72,7 +146,7 @@ def analyse(cfg):
             series=motion[lo+1:hi]
             peak=(lo+1+int(np.argmax(series)))*6
             results.append(dict(id=key,ref=ref,first=start,last=end,peak=peak,
-                  energy=round(float(np.mean(series)),2),detail=round(float(np.median(detail[lo:hi])),1),panel=ref in cfg['regions']))
+                  bands=band_cost(small[lo:hi]),energy=round(float(np.mean(series)),2),detail=round(float(np.median(detail[lo:hi])),1),panel=ref in cfg['regions']))
             row=np.full((178,660,3),20,np.uint8)
             cv.putText(row,key,(4,90),cv.FONT_HERSHEY_SIMPLEX,.52,(225,245,245),1,cv.LINE_AA)
             ids=np.linspace(lo,hi-1,3 if ref in cfg['regions'] else 6).astype(int)
@@ -108,6 +182,7 @@ def sub(im,text,x,y,width,size,color='white'):
 def compose(cfg):
     W=cfg['width'];H=W*16//9;k=W/1080
     style=cfg.get('style',{})
+    tone=cfg['plan'].get('aesthetics',{}).get('layout',{}).get('tone','white')
     plan=cfg['plan'];out=cfg['file'];sources=cfg['paths']
     host=cfg['host'];anchor=cfg['anchor'];total=plan['events'][-1]['end'];talk=cfg['duration']
     # Continuous narration: no audio splices at visual cuts. Pad only after the sentence.
@@ -143,7 +218,15 @@ def compose(cfg):
                         if second is not None:
                             ok,speaker=second.read()
                             if not ok:raise ValueError('人物轨不足')
-                        if e['layout']=='panel':
+                        if e['layout']=='filmed':
+                            # A stable, aspect-safe framing before and after the switch.
+                            x,y,w,h=e['box'];ih,iw=im.shape[:2]
+                            scale=min(2.05,max(1.,.78/w))
+                            cw,ch=round(iw/scale),round(ih/scale)
+                            l=max(0,min(iw-cw,round((x+w/2)*iw-cw/2)))
+                            u=max(0,min(ih-ch,round((y+h/2)*ih-ch*.46)))
+                            im=shot(im[u:u+ch,l:l+cw],W,H)
+                        elif e['layout']=='panel':
                             # The selected UI excerpt stays at its original aspect. Keep the face above.
                             view=shot(speaker,W,H)
                             base=cv.resize(cv.GaussianBlur(cv.resize(view,(36,64)),(13,13),3),(W,H))
@@ -164,15 +247,23 @@ def compose(cfg):
                                 a,b=np.ogrid[-r:r,-r:r]
                                 mask=a*a+b*b<r*r
                                 im[y-r:y+r,x-r:x+r][mask]=face[mask]
-                        if e['layout']=='card':
-                            bottom=np.clip((np.arange(H)[:,None]/H-.315)*6.7,0,.94)
+                        if e['layout']=='card' and e.get('text_center'):
+                            center=e['text_center']
+                            extent=.046*(len(cfg['example'])-1)/2
+                            distance=np.abs(np.arange(H)/H-center)
+                            shade=np.clip((extent+.085-distance)/.069,0,1)*.68
+                            im=(im*(1-shade[:,None,None])).astype('uint8')
+                            for i,line in enumerate(cfg['example']):
+                                sub(im,line,.5*W,(center-extent+i*.046)*H,.88*W,int((37 if not i else 52)*k),tone if not i else 'white')
+                        elif e['layout']=='card':
+                            bottom=np.clip((np.arange(H)[:,None]/H-.36)*5.15,0,.92)
                             im=(im*(1-bottom[:,:,None])).astype('uint8')
                             for i,line in enumerate(cfg['example']):
-                                sub(im,line,.5*W,(.493+i*.064)*H,.88*W,int((39 if not i else 56)*k),'#FFE5A4' if not i else 'white')
+                                sub(im,line,.5*W,(.525+i*.058)*H,.88*W,int((39 if not i else 56)*k),'#FFE5A4' if not i else 'white')
                         if effect:im=effect.draw(n,im)
                         line=next((c for c in cfg['lines'] if c['start']<=n<c['end']),{})
                         caption=line.get('text','')
-                        if caption:sub(im,caption,.5*W,line.get('y',.71 if style.get('height')=='raised' else .74)*H,.88*W,round({'large':63,'compact':50}.get(style.get('size'),57)*k))
+                        if caption:sub(im,caption,.5*W,line.get('y',.71 if style.get('height')=='raised' else .74)*H,.88*W,round({'large':63,'compact':50}.get(style.get('size'),57)*k),tone)
                         enc.stdin.write(im.tobytes())
                 finally:
                     cap.release()
@@ -187,7 +278,7 @@ def compose(cfg):
         texts=[(max(a,c['start'])-a,min(b,c['end'])-a,c['text'],c.get('y')) for c in cfg['lines'] if c['start']<b and c['end']>a]
         face=[cfg['hashes'][host],anchor+a] if e['layout'] in ('panel','inset') else None
         sig=book.key([renderer,style,cfg['identity'],cv.__version__,W,ref,cfg['hashes'][ref],e['layout'],e['inpoint'],b-a,
-                      cfg['regions'].get(ref),face,texts,cfg['example'] if e['layout']=='card' else None])
+                      cfg['regions'].get(ref),e.get('box'),tone,e.get('text_center'),face,texts,cfg['example'] if e['layout']=='card' else None])
         dest=cache/(sig+'.mp4')
         log=dest.with_suffix('.trace.json')
         if book.valid(dest) and (not effect or book.valid(log)):
@@ -222,6 +313,7 @@ def inspect(cfg):
     events=cfg['plan']['events'];cuts={e['start'] for e in events[1:]}
     total=events[-1]['end']
     targets=sorted({min(total-1,i) for i in [0,29,59,total-2,*[(e['start']+e['end'])//2 for e in events],*[j for c in cuts for j in (c-1,c)]]})
+    targets=sorted(set(targets+[e['change']+d for e in events if 'change' in e for d in (-6,6)]))
     targets=sorted(set(targets+[min(total-1,(e['at']+e['stop'])//2) for e in cfg.get('performance',[])]))
     thumbs=[];light=[];sharp=[];diff=[];run=longest=0;prev=None;bad=[];n=0
     while True:
@@ -256,6 +348,6 @@ def inspect(cfg):
         jumps=[round(abs(light[i]-light[i-1]),2) for i in sorted(cuts)],exposure=round(float(np.mean([(v<13 or v>238) for v in light])),3))
 if __name__=='__main__':
     cfg=json.loads(Path(sys.argv[1]).read_text('utf8'))
-    value={'beats':beats,'analyse':analyse,'compose':compose,'inspect':inspect}[cfg['op']](cfg)
+    value={'returns':returns,'locate':locate,'beats':beats,'analyse':analyse,'compose':compose,'inspect':inspect}[cfg['op']](cfg)
     Path(sys.argv[2]).write_text(json.dumps(value,ensure_ascii=False),'utf8')
 
