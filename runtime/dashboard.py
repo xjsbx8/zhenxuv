@@ -9,7 +9,8 @@ from metric_read import compact
 
 
 def ocr(td):
-    lines=lm.cmd([lm.ROOT/'runtime/screen_ocr.exe'],cwd=td,timeout=65)
+    import host
+    lines=lm.cmd([host.ocr_helper()],cwd=td,timeout=65)
     out=defaultdict(list)
     for s in lines.decode('utf-8-sig').splitlines():
         if s.strip():

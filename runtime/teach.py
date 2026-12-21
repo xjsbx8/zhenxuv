@@ -207,7 +207,9 @@ if __name__=='__main__':
         else:save(out/'report.json',journey.render(cfg))
     elif cfg['op']=='production':
         import transfer_edit
-        save(out/'report.json',transfer_edit.render(cfg,out))
+        import render_book
+        with render_book.lease(out):
+            save(out/'report.json',transfer_edit.render(cfg,out))
     elif cfg['op']=='reverse':
         import reverse_cut
         save(out/'index.json',reverse_cut.inspect(cfg,out))

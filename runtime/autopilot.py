@@ -225,7 +225,8 @@ def privacy_pixels(path,bounds,kinds,add):
             ff('-threads',2,'-ss',first/30,'-i',path,'-an','-vf',f"select='{expr}'",
                '-fps_mode','vfr','-frames:v',len(frames),'-q:v',2,Path(td)/'%06d.jpg')
             if len(list(Path(td).glob('*.jpg')))!=len(frames):raise ValueError('隐私复查抽帧不完整')
-            lines=lm.cmd([lm.ROOT/'runtime/screen_ocr.exe'],cwd=td,timeout=900).decode('utf-8-sig')
+            import host
+            lines=lm.cmd([host.ocr_helper()],cwd=td,timeout=900).decode('utf-8-sig')
             rows={}
             for line in lines.splitlines():
                 row=json.loads(line)

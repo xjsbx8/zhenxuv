@@ -4,6 +4,9 @@ import techniques
 def rows(data):
  return {f'{k}.{i}':v for k,src in data['takes'].items() for i,v in enumerate(src['lines'],1)}
 def compile_plan(data,brief,reason):
+ if brief.get('speech_auto') is True:
+  import repair165
+  return repair165.plan(data,brief,reason)
  lines=rows(data);shots=[];chosen={};fix=brief.get('fix',{});order=brief['order']
  if set(brief)-{'order','fix','views','keep','trim','arc','phrases'}:raise ValueError('未知编导字段')
  if not order or len(set(order))!=len(order):raise ValueError('口播编号缺失或重复')
@@ -19,7 +22,20 @@ def compile_plan(data,brief,reason):
    if seq[first-1][0]-seq[first-2][1]<.08:raise ValueError('入点可能截字 '+k)
    a=max(a,(seq[first-1][0]+seq[first-2][1])/2)
   if last<len(seq):
-   if seq[last][0]-seq[last-1][1]<.08:raise ValueError('出点可能截字 '+k)
+   if seq[last][0]-seq[last-1][1]<.08:
+    import subprocess as sp,array
+    srcpath=data['takes'][k].get('audio_probe')
+    if not srcpath:raise ValueError('出点可能截字 '+k)
+    center=seq[last][0];begin=max(0,center-.7)
+    signal=array.array("f",sp.check_output(['ffmpeg','-nostdin','-v','error','-ss',str(begin),'-i',srcpath,'-vn','-t','1.2','-ac','1','-ar','16000','-f','f32le','-']))
+    runs=[]
+    for n in range(0,len(signal)-319,320):
+     if sum(x*x for x in signal[n:n+320])>=.00016*320:continue
+     if not runs or runs[-1][-1]+320!=n:runs.append([])
+     runs[-1].append(n)
+    points=[begin+(a[0]+a[-1])/32000 for a in runs if len(a)>=10]
+    if not points or min(abs(t-center) for t in points)>=.22:raise ValueError('未找到安全停顿 '+k)
+    b=min(points,key=lambda t:abs(t-center))
    b=min(b,(seq[last][0]+seq[last-1][1])/2)
   caps=[];views=[]
   for i in range(first,last+1):
@@ -54,6 +70,8 @@ def compile_plan(data,brief,reason):
   if k not in chosen:raise ValueError('保留句或校字未剪入 '+k)
  if set(brief.get('phrases',{}))-set(order):raise ValueError('未使用校对文案')
  if set(brief.get('trim',{}))-set(order):raise ValueError('裁切对象不在口播中')
+ return decorate(data,brief,shots,chosen,idea)
+def decorate(data,brief,shots,chosen,idea):
  def frame(key):
   src,idx=key.split('.');m=data['screens'][src]
   if not idx.isdigit() or not 1<=int(idx)<=len(m['windows']):raise ValueError('图号错误 '+key)
@@ -74,7 +92,11 @@ def compile_plan(data,brief,reason):
    a,b=(a if l==0 else a+(b-a)*l),(b if r==1 else a+(b-a)*r)
   if b-a<.48:raise ValueError('画面阅读时间不足 '+line)
   if len(seen.strip())<4 or re.fullmatch('加载中|等待加载|空白页面|loading',seen,re.I):raise ValueError('需要具体可见画面')
-  src,m,t=frame(key)
+  event=None
+  if re.fullmatch(r'A[0-9]+[.]e[1-9][0-9]*',key):
+   src,num=key.split('.e');m=data['screens'][src];event=m['events'][int(num)-1];t=event['change']
+   if set(opts)-{'until','part'}:raise ValueError('事件自动选择起止帧')
+  else:src,m,t=frame(key)
   x,y,w,h=rect
   if not 0<=x<x+w<=1000 or not 0<=y<y+h<=1000:raise ValueError('取景范围错误')
   crop=[round(q*s/1000) for q,s in zip(rect,[m['w'],m['h']]*2)]
@@ -82,6 +104,9 @@ def compile_plan(data,brief,reason):
   width=min(.6 if opts.get('tight') else 2.5,b-a)
   lo=max(0,t-width*.48);hi=min(m['duration']-.03,lo+width)
   v=dict(span=[a,b],source=src,sample=[lo,hi],rect=crop,seen=seen,cut=idea('动作跟焦'))
+  if event:
+   v['sample']=event['sample']
+   if v['sample'][1]-v['sample'][0]>3*(b-a):raise ValueError('动作过长，增加字幕覆盖范围')
   if 'end' in opts:
    other,_,end=frame(opts['end'])
    if other!=src or not t<end<=t+2*(b-a):raise ValueError('录屏过程过长或跨源')

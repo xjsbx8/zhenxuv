@@ -449,10 +449,10 @@ def command(env,a):
     marker=path.parent/'tutorial-preparing.json'
     if not path.exists() and not render_book.valid(marker):raise ValueError('此工程没有口播录屏分析记录')
     # A second short-lived client must not start a duplicate render while the first still runs.
-    import msvcrt
+    import host
     with (path.parent/'tutorial.lock').open('a+b') as lease:
         lease.seek(0)
-        try:msvcrt.locking(lease.fileno(),msvcrt.LK_NBLCK,1)
+        try:host.lock_nb(lease)
         except OSError:
             return dict(project=key,status='busy',next='同一工程仍在处理中。等待后用 status，勿另开工程。')
         try:
@@ -481,7 +481,7 @@ def command(env,a):
             return run(env,p,a,job,path)
         finally:
             lease.seek(0)
-            msvcrt.locking(lease.fileno(),msvcrt.LK_UNLCK,1)
+            host.unlock(lease)
 
 
 def mixed(p):

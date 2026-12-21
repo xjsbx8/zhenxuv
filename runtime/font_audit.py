@@ -4,6 +4,10 @@ import hashlib
 import json
 import os
 import struct
+import sys
+
+def sys_darwin():
+    return sys.platform=='darwin'
 from functools import lru_cache
 from pathlib import Path
 
@@ -64,8 +68,31 @@ def probe(path,expected):
         return {}
 
 
+def mac_bytes(name):
+    if not name:return b''
+    try:
+        import ctypes as ct
+        import motion
+        lib=motion.native()
+        lib.fontFile.argtypes=[ct.c_int,ct.c_char_p,ct.c_int]
+        lib.fontFile.restype=ct.c_int
+        for role in range(3):
+            buf=ct.create_unicode_buffer(64)
+            if lib.fontFamily(role,buf,64) and buf.value==name:
+                path=ct.create_string_buffer(1024)
+                if lib.fontFile(role,path,1024):
+                    file=Path(path.value.decode())
+                    if file.is_file() and file.stat().st_size<96*1024*1024:
+                        return file.read_bytes()
+    except (OSError,ValueError,AttributeError):
+        return b''
+    return b''
+
+
 def gdi_bytes(name,weight):
-    if os.name!='nt' or not name:return b''
+    if os.name!='nt':
+        return mac_bytes(name) if sys_darwin() else b''
+    if not name:return b''
     g=ct.WinDLL('gdi32')
     handle=ct.c_void_p
     g.CreateCompatibleDC.restype=g.CreateFontW.restype=g.SelectObject.restype=handle

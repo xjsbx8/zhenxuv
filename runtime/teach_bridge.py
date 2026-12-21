@@ -3,7 +3,11 @@ from pathlib import Path
 import director_access as access,live_media as lm,media_color as mc,tutorial
 def run(out,**cfg):
     mc.write(out/'job.json',dict(out=str(out),**cfg))
-    r=sp.run([lm.ai_python(),'-B',Path(__file__).with_name('teach.py'),out/'job.json'],capture_output=True,timeout=1500)
+    cmd=[lm.ai_python(),'-B',Path(__file__).with_name('teach.py'),out/'job.json']
+    if cfg.get('library') and cfg['op']=='production':
+        import schedule16
+        r=schedule16.supervised(out,'render',cmd,1500)
+    else:r=sp.run(cmd,capture_output=True,timeout=1500)
     if r.returncode:raise ValueError(r.stderr.decode('utf8','replace')[-700:])
 def command(p,a):
     start=time.time()

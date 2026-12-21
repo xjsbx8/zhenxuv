@@ -3,6 +3,10 @@ import json, os, re, shutil, sys, tempfile, tomllib, uuid
 from pathlib import Path
 
 root=Path(__file__).resolve().parent
+if sys.platform=='darwin':
+    sys.path.insert(0,str(root/'runtime'))
+    import host
+    host.media_path()
 home=Path(os.environ.get('CODEX_HOME') or Path.home()/'.codex').expanduser()
 cfg=home/'config.toml'
 start='# >>> zhenxuv (managed)'
@@ -12,7 +16,9 @@ def quoted(s):return json.dumps(str(s),ensure_ascii=False)
 def install(mode):
     if mode!='disconnect':
         for name in ('ffprobe','ffmpeg'):
-            if not shutil.which(name) and not (root/'bin'/(name+'.exe')).is_file():
+            local=root/'bin'/(name+('.exe' if os.name=='nt' else ''))
+            full=Path('/opt/homebrew/opt/ffmpeg-full/bin')/name
+            if not shutil.which(name) and not local.is_file() and not full.is_file():
                 raise RuntimeError(f'找不到 {name}，请安装 FFmpeg 并加入 PATH，或将这两个程序放在 bin 目录。')
         args=['-B','-u',str(root/'agent.py')]
         server={'command':sys.executable,'args':args}

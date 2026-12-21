@@ -32,6 +32,7 @@ def check(path,duration):
               '-frames:v',360,'-q:v',2,Path(td)/'%04d.jpg')
         count=len(list(Path(td).glob('*.jpg')))
         if not count:raise ValueError('文字检查未提取到帧')
-        raw=lm.cmd([lm.ROOT/'runtime/screen_ocr.exe'],cwd=td,timeout=300)
+        import host
+        raw=lm.cmd([host.ocr_helper()],cwd=td,timeout=300)
         rows=[json.loads(x) for x in raw.decode('utf-8-sig').splitlines()]
         return dict(frames=count,lines=len(rows),hits=hits(rows))

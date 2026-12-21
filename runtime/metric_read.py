@@ -38,7 +38,8 @@ def read_samples(path,lo,hi,box,mode):
         for i in range(1,6):
             lm.ff('-i',td/f'{i:04d}.jpg','-vf','format=rgb24,colorchannelmixer=rr=1:gr=1:gg=0:br=1:bb=0',
                   '-frames:v',1,'-q:v',1,td/f'{i+5:04d}.jpg')
-        lines=lm.cmd([lm.ROOT/'runtime/screen_ocr.exe'],cwd=td,timeout=35)
+        import host
+        lines=lm.cmd([host.ocr_helper()],cwd=td,timeout=35)
         groups=[[] for _ in range(10)]
         for line in lines.decode('utf-8-sig').splitlines():
             if line.strip():

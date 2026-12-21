@@ -256,13 +256,13 @@ def plan(job,a):
 
 
 def command(env,a):
-    import msvcrt
+    import host
     key=a['project']
     if not re.fullmatch('[0-9a-f]{12}',key):raise ValueError('工程编号错误')
     p=env.bind_project(key)
     root=p.folder/'Variants';root.mkdir(exist_ok=True)
     with (root/'lock').open('a+b') as lock:
-        try:msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
+        try:host.lock_nb(lock)
         except OSError:return dict(project=key,status='busy')
         try:
             if a['action'] in ('autotravel','survey','score','journey'):
@@ -283,7 +283,7 @@ def command(env,a):
             if a['action']=='prepare':return prepare(p,a,root)
             return process(p,a,root)
         finally:
-            lock.seek(0);msvcrt.locking(lock.fileno(),msvcrt.LK_UNLCK,1)
+            host.unlock(lock)
 
 
 def score(plan,result,review):

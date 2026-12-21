@@ -14,8 +14,8 @@ def frames(f,start,n,vf,w,h):
    yield np.frombuffer(b,'u1').reshape(h,w,3)
   if p.wait():raise ValueError('解码失败')
  finally:
-  p.stdout.close()
   if p.poll() is None:p.kill();p.wait()
+  p.stdout.close()
 
 def view(v,cfg):
  a,b=v['span'];s,t=v['sample'];src=cfg['screens'][v['source']]
@@ -26,7 +26,7 @@ def view(v,cfg):
  filt=f'format=yuv444p,crop={w}:{h}:{x}:{y}'
  desk=v.get('mode')=='desk'
  full=v.get('mode','card')!='card'
- scale=min(1080/rect[2],1920/rect[3]) if full else min(954/rect[2],348/rect[3])
+ scale=min(1080/rect[2],1920/rect[3]) if full else min(954/rect[2],(494 if v.get('action166') else 348)/rect[3])
  W,H=map(round,rect[2:]*scale)
  if t==s:seq=frames(src,s,1,filt,w,h)
  else:seq=frames(src,s,n,f'fps={min(90,n/(t-s))},'+filt,w,h)
@@ -36,10 +36,14 @@ def view(v,cfg):
   W,H=round((w-r0+l0)*scale),round(h*scale)
  if v.get('mode')=='wipe':
   original=cv.resize(next(frames(src,v['before'],1,filt,w,h)),(W,H),interpolation=cv.INTER_CUBIC)
- last=None;stable=None
+ last=None;stable=None;last_raw=None;cached_tile=None
+ static=not full and not v.get("box") and np.array_equal(rect,end)
  for i in range(n):
   last=next(seq,last)
   if last is None:raise ValueError('录屏无有效帧')
+  if static and last_raw is not None and np.array_equal(last,last_raw):
+   yield cached_tile
+   continue
   k=smooth((i/max(n-1,1)-.12)/.59)
   l,u,r,d=np.round(rect+(end-rect)*k).astype(int)
   crop=np.hstack([last[:,:l0],last[:,r0:]]) if desk else last[u-y:u-y+d,l-x:l-x+r]
@@ -67,19 +71,21 @@ def view(v,cfg):
     for Y in (u,u+d):cv.line(tmp,(l+R,Y),(l+r-R,Y),color,4,cv.LINE_AA)
     for X in (l,l+r):cv.line(tmp,(X,u+R),(X,u+d-R),color,4,cv.LINE_AA)
     tile=cv.addWeighted(tmp,q,tile,1-q,0)
+  if static:last_raw=last;cached_tile=tile
   yield tile
 def audio(cfg,edits,out):
  def read(p,*args):
   return np.frombuffer(sp.check_output(['ffmpeg','-v','error',*args,'-i',p,'-af','highpass=f=78,equalizer=f=3200:t=q:w=1:g=1.7,acompressor=threshold=0.066:ratio=2.2:attack=8:release=115','-vn','-ar','48000','-ac','1','-f','f32le','-']),'<f4')
- tracks=[]
- for e in edits:
+ def track(e):
   n=e['n']*1600
   a=read(cfg['takes'][e['take']],'-ss',str(e['span'][0]),'-t',str(n/48000))[:n].copy()
   if len(a)<n-3200:raise ValueError('原声不完整')
   a=np.pad(a,(0,n-len(a)))
   a*=min(7,.102/(np.sqrt(np.mean(a*a))+.00001))
   a[:400]*=np.linspace(0,1,400);a[-550:]*=np.linspace(1,0,550)
-  tracks.append(a)
+  return a
+ from concurrent.futures import ThreadPoolExecutor
+ with ThreadPoolExecutor(3) as pool:tracks=list(pool.map(track,edits))
  voice=np.concatenate(tracks)
  mapping=None
  if cfg['plan'].get('arc') is True:
@@ -94,9 +100,12 @@ def audio(cfg,edits,out):
   curve[-1]['frames'][1]+=24
   edits[-1]['output_n']+=24
   film_arc.emit(out,curve,mapping)
+ if cfg.get('library'):
+  voice.astype('<f4').tofile(out/'voice.f32')
  if cfg.get('music') and len(tracks)>1:
   bed=read(cfg['music']);start=int(cfg['plan'].get('music_in',len(tracks[0])/48000)*48000);size=len(voice)-start
   if not 0<=start<len(voice):raise ValueError('音乐入点超出成片')
+  if cfg.get('library'):bed.astype('<f4').tofile(out/'music.f32')
   bed=np.resize(bed,size);u=np.arange(size)/48000
   if mapping is not None:bed=bed*film_arc.envelope(curve,len(voice))[start:]
   voice[start:]+=bed*(.009/(np.sqrt(np.mean(bed*bed))+.00001))*np.minimum(1,np.minimum(u/.38,(size/48000-u)/.78))
@@ -122,26 +131,49 @@ def compose(e,cfg,indices=None,window=None):
  vf='fps=30,scale=1080:1920:force_original_aspect_ratio=increase:flags=lanczos,crop=1080:1920'+(','+chain if chain else '')
  def actor():
   if window is not None:
-   left,right=window
-   vf_local=vf.replace('fps=30,',f'fps=30,trim=start_frame={left}:end_frame={right},setpts=PTS-STARTPTS,',1)
-   yield from frames(cfg['takes'][take],start,right-left,vf_local,1080,1920)
-  elif indices is None:yield from frames(cfg['takes'][take],start,n,vf,1080,1920)
+   left,right,kept=window
+   if all(any(v.get('mode') in ('wipe','full') and v['span'][0]<=start+i/30<v['span'][1] for v in views) for i in kept):
+    for i in kept:yield np.zeros((1920,1080,3),np.uint8)
+    return
+   spans=[]
+   for i in kept:
+    if spans and i==spans[-1][1]+1:spans[-1][1]=i
+    else:spans.append([i,i])
+   select='+'.join(f'between(n,{a-left},{b-left})' for a,b in spans)
+   vf_local=vf.replace('fps=30,',f"fps=30,trim=start_frame={left}:end_frame={right},select='{select}',setpts=N/(30*TB),",1)
+   yield from frames(cfg['takes'][take],start,len(kept),vf_local,1080,1920)
+  elif indices is None:
+   import hdr1610
+   stats={'take':take}
+   if '_decode_stats' in cfg:cfg['_decode_stats'].append(stats)
+   raw=hdr1610.decode(cfg['takes'][take],start,n,vf,1080,1920,frames,stats)
+   if cfg.get('_decode_pool'):yield from hdr1610.pipeline(raw,cfg['_decode_pool'])
+   else:yield from raw
   else:
    for i in indices:yield next(frames(cfg['takes'][take],start+i/30,1,vf,1080,1920))
  prev=[-1]*len(views);tiles=[None]*len(views)
  masks={}
- for index,base in zip(range(*window) if window is not None else range(n) if indices is None else indices,actor()):
+ has_card=any(v.get('mode','card')=='card' for v in views)
+ if has_card:
+  shade=np.linspace(.86,.38,480,dtype='f')[:,None,None]
+  gainmask=np.broadcast_to(np.linspace(0,1,256,dtype='f')[:,None,None],(256,1080,3)).copy()
+  inverse=1-gainmask
+  buf=np.empty_like(gainmask);buf2=np.empty_like(buf)
+ alpha={}
+ for index,base in zip(window[2] if window is not None else range(n) if indices is None else indices,actor()):
   t=start+index/30
-  im=base.copy()
-  # Reserve space for the entire take, so the face stays still between overlays.
-  if any(v.get('mode','card')=='card' for v in views):
+  im=np.empty_like(base) if has_card else base.copy()
+  if has_card:
    shift=165
    im[:-shift]=base[shift:]
    tail=cv.resize(cv.GaussianBlur(cv.resize(base[-480:],(54,24)),(15,15),4),(1080,480))
-   tail=(tail*np.linspace(.86,.38,480,dtype="f")[:,None,None]).astype("uint8")
+   tail=(tail*shade).astype('uint8')
    im[-shift:]=tail[-shift:]
-   g=np.linspace(0,1,256,dtype='f')[:,None,None]
-   im[-shift-256:-shift]=im[-shift-256:-shift]*(1-g)+tail[-shift-256:-shift]*g
+   region=im[-shift-256:-shift]
+   cv.multiply(region,inverse,buf,dtype=cv.CV_32F)
+   cv.multiply(tail[-shift-256:-shift],gainmask,buf2,dtype=cv.CV_32F)
+   cv.add(buf,buf2,buf)
+   region[:]=buf
   for j,v in enumerate(views):
    lo,hi=v['span']
    if not lo<=t<hi:continue
@@ -188,7 +220,19 @@ def compose(e,cfg,indices=None,window=None):
     gain=1
     if cfg.get('_arc') and views and views[-1].get('mode')=='wipe':
      gain=smooth((n-index-6)/5)
-    paste(im,tile,540,1415,gain)
+    if gain!=1:paste(im,tile,540,1415,gain)
+    else:
+     th,tw=tile.shape[:2];tx=int(540-tw/2);ty=int(1415-th/2)
+     part=im[ty:ty+th,tx:tx+tw]
+     if part.shape[:2]==(th,tw):
+      if a not in alpha:
+       k=tile[:,:,3:].astype('f')*(1/255)
+       alpha.clear()
+       alpha[a]=(np.repeat(1-k,3,axis=2),tile[:,:,:3]*k,np.empty(part.shape,'f'))
+      inv,ink,tmp=alpha[a]
+      cv.multiply(part,inv,tmp,dtype=cv.CV_32F)
+      cv.add(tmp,ink,tmp)
+      part[:]=tmp
     break
   yield im
  for stream in sources:stream.close()
@@ -201,28 +245,35 @@ def render(cfg,out):
  total=len(mapping) if mapping is not None else sum(e['n'] for e in cuts)
  keep=set(mapping) if mapping is not None else None
  dest=out/'口播精剪.mp4';tmp=out/'writing.mp4'
- force=[]
+ scheduler=None
  if cfg.get('library'):
-  import splice15
-  force=splice15.flags(splice15.idrs(cuts,mapping or list(range(total))))
- p=sp.Popen(['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','bgr24','-s','1080x1920','-r','30','-i','-','-f','f32le','-ar','48000','-ac','1','-i',out/'sound.raw',*MASTER,*force,'-c:a','aac','-b:a','192k','-movflags','+faststart',tmp],stdin=sp.PIPE)
- from concurrent.futures import ThreadPoolExecutor
- pool=ThreadPoolExecutor(1)
- if cfg.get('library'):cfg['_pool']=pool
- try:
-  for e in cuts:
-   count=0
-   for im in compose(e,cfg):
-    if keep is None or e['at']+count in keep:p.stdin.write(im)
-    count+=1
-   if e is cuts[-1] and mapping:
-    for _ in range(cfg['_arc'][-1].get('hold_frames',0)):p.stdin.write(im)
-   if count!=e['n']:raise ValueError('口播帧数不足')
- finally:
-  pool.shutdown(wait=True)
-  cfg.pop('_pool',None)
-  p.stdin.close();p.wait()
- if p.returncode:raise ValueError('编码失败')
+  import schedule16
+  scheduler=schedule16.partition(cfg,out,cuts,mapping,total,MASTER,tmp)
+ else:
+  force=[]
+  if cfg.get('library'):
+   import splice15
+   force=splice15.flags(splice15.idrs(cuts,mapping or list(range(total))))
+  p=sp.Popen(['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','bgr24','-s','1080x1920','-r','30','-i','-','-f','f32le','-ar','48000','-ac','1','-i',out/'sound.raw',*MASTER,*force,'-c:a','aac','-b:a','192k','-movflags','+faststart',tmp],stdin=sp.PIPE)
+  from concurrent.futures import ThreadPoolExecutor
+  pool=ThreadPoolExecutor(1)
+  if cfg.get('library'):cfg['_pool']=pool
+  try:
+   for e in cuts:
+    count=0
+    for im in compose(e,cfg):
+     if keep is None or e['at']+count in keep:p.stdin.write(im)
+     count+=1
+    if e is cuts[-1] and mapping:
+     for _ in range(cfg['_arc'][-1].get('hold_frames',0)):p.stdin.write(im)
+    if count!=e['n']:raise ValueError('口播帧数不足')
+  finally:
+   pool.shutdown(wait=True)
+   cfg.pop('_pool',None)
+   p.stdin.close();p.wait()
+  if p.returncode:raise ValueError('编码失败')
+ import live_media as lm
+ lm.stamp_sdr(tmp)
  r=[]
  streams=json.loads(sp.check_output(['ffprobe','-v','error','-show_entries','stream=codec_type,duration,nb_frames,width,height','-of','json',tmp]))['streams']
  if len(streams)!=2 or any(abs(float(v['duration'])-total/30)>.05 for v in streams):raise ValueError('音画时长校验失败')
@@ -233,6 +284,6 @@ def render(cfg,out):
  while len(r)%8:r.append(r[0]*0)
  (out/'check.jpg').write_bytes(cv.imencode('.jpg',np.vstack([np.hstack(r[j:j+8]) for j in range(0,len(r),8)]),[1,93])[1])
  tmp.replace(dest)
- return dict(arc=cfg.get('_arc'),file=str(dest),frames=i+1,seconds=(i+1)/30,cuts=cuts,render_check=time.time()-t)
+ return dict(scheduler=scheduler,arc=cfg.get('_arc'),file=str(dest),frames=i+1,seconds=(i+1)/30,cuts=cuts,render_check=time.time()-t)
 
 

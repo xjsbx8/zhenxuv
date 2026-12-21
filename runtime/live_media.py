@@ -10,7 +10,11 @@ from functools import lru_cache
 from array import array
 ROOT=Path(__file__).resolve().parents[1]
 def ai_python():
-    return Path(os.getenv('FRAME_AI_PYTHON') or ROOT/'.ai/Scripts/python.exe')
+    import host
+    return host.ai_python(ROOT)
+if sys.platform=='darwin':
+    import host
+    host.media_path()
 if (ROOT/'bin').is_dir():os.environ['PATH']=str(ROOT/'bin')+os.pathsep+os.getenv('PATH','')
 EXT={'.mov','.mp4','.m4v','.webm','.mkv','.avi','.wav','.mp3','.m4a','.aac','.flac','.ogg'}
 FORMATS='mov,matroska,webm,avi,flv,mpegts,mpeg,asf,ogg,wav,mp3,aac,flac,aiff'
@@ -233,19 +237,26 @@ COMMERCIAL_FONT_CANDIDATES = (
     ('/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc', 'Noto Sans CJK SC', 'SIL OFL 1.1'),
     ('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc', 'Noto Sans CJK SC', 'SIL OFL 1.1'),
     ('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', 'DejaVu Sans', 'Bitstream Vera Free Commercial'),
+    ('{HOME}/Library/Fonts/NotoSansSC[wght].ttf', 'Noto Sans SC', 'SIL OFL 1.1'),
+    ('{HOME}/Library/Fonts/NotoSansSC-VF.ttf', 'Noto Sans SC', 'SIL OFL 1.1'),
+    ('/Library/Fonts/NotoSansSC[wght].ttf', 'Noto Sans SC', 'SIL OFL 1.1'),
+    ('/Library/Fonts/Noto Sans SC (TrueType).otf', 'Noto Sans SC', 'SIL OFL 1.1'),
 )
 FORBIDDEN_NONCOMMERCIAL_FONTS = ('microsoft yahei', 'msyh', 'simhei', 'simsun', 'pingfang', 'hiragino', 'dengxian', 'kaiti', 'fangsong')
 
 def font_info():
     import font_audit
     win = os.getenv('WINDIR', 'C:/Windows')
+    home = str(Path.home())
     for rel, family, _ in COMMERCIAL_FONT_CANDIDATES:
-        path = (ROOT / rel) if not rel.startswith(('{WIN}', '/')) else Path(rel.replace('{WIN}', win))
+        raw = rel.replace('{WIN}', win).replace('{HOME}', home)
+        path = Path(raw) if raw.startswith('/') or (len(raw)>1 and raw[1]==':') else ROOT / raw
         if not path.is_file():
             continue
         audit = font_audit.probe(path, family)
         if audit.get('commercial_safe'):
-            return dict(audit, path=str(path), ffmpeg_path=path.as_posix().replace(':', chr(92)+':'))
+            escaped = path.as_posix().replace('\\', '/').replace(':', '\\:').replace('[', '\\[').replace(']', '\\]')
+            return dict(audit, path=str(path), ffmpeg_path=escaped)
     return dict(path='',ffmpeg_path='',family='Sans',license='Unverified',status='review',commercial_safe=False)
 
 def fontpath():
@@ -325,6 +336,11 @@ def workers(count,heavy=False):
                 if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(info)):
                     limit=min(limit,max(1,info[2]//(1024**3)))
             except Exception:pass
+        elif sys.platform=='darwin':
+            try:
+                mem=int(subprocess.check_output(['sysctl','-n','hw.memsize'],text=True).strip())
+                limit=min(limit,max(1,mem//(1024**3)))
+            except Exception:pass
         setting=os.environ.get('FRAME_WORKERS','')
         if setting in ('1','2','3','4'):limit=min(limit,int(setting))
         return max(1,min(count,limit,2 if heavy else 4))
@@ -348,6 +364,13 @@ def workers(count,heavy=False):
                 # Windows caches file pages in Standby; guarantee at least 2 workers on >=8GB machines unless heavy.
                 floor_w=1 if tier=='heavy' or info[1]<6*(1024**3) else 2
                 limit=min(limit,max(floor_w,avail//mem_per_worker))
+        except Exception:pass
+    elif sys.platform=='darwin':
+        try:
+            mem=int(subprocess.check_output(['sysctl','-n','hw.memsize'],text=True).strip())
+            avail=max(0,mem-384*(1024**2))
+            floor_w=1 if tier=='heavy' or mem<6*(1024**3) else 2
+            limit=min(limit,max(floor_w,avail//mem_per_worker))
         except Exception:pass
     setting=os.environ.get('FRAME_WORKERS','').strip()
     if setting.isdigit() and 1<=int(setting)<=16:
@@ -373,7 +396,10 @@ RENDER_REV='M12.2-'+render_book.code_id()[:20]
 def _font_sha(p,size,mtime):
     return media_color.sha256(p)
 def render_identity():
-    p=Path(font_info()['path'])
+    info=font_info()
+    if not info.get('path'):
+        raise ValueError('缺少可商用中文字体。请安装 Noto Sans SC 或思源黑体，不要使用苹方。')
+    p=Path(info['path'])
     return [RENDER_REV,list(map(list,media_color.binaries())),_font_sha(p,*fingerprint(p))]
 
 def _verified_shot(path):
@@ -383,7 +409,20 @@ def _verified_shot(path):
         return path.stat().st_size>0 and stamp==media_color.sha256(path)
     except (OSError,ValueError):return False
 
+def stamp_sdr(path):
+    """ffmpeg 9 on macOS writes matrix/range but drops primaries and transfer unless the VUI is rewritten."""
+    if sys.platform!='darwin':
+        return
+    path=Path(path)
+    tagged=path.with_name(path.stem+'.colr'+path.suffix)
+    try:
+        ff('-i',path,'-map','0','-c','copy','-bsf:v','h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0','-movflags','+faststart',tagged)
+        os.replace(tagged,path)
+    finally:
+        tagged.unlink(missing_ok=True)
+
 def _store_shot(staged,path):
+    stamp_sdr(staged)
     digest_hex=media_color.sha256(staged)
     stamp=staged.with_suffix('.mov.sha256')
     stamp.write_text(digest_hex,'ascii')
@@ -670,6 +709,7 @@ def _render(pool,seq,folder,width,progress,on_shot,target=-16,ratio="9:16",prepa
             ff(*inputs,'-i',(folder/audio_hit[0]).resolve(),'-map','0:v:0','-map','1:a:0','-c','copy','-movflags','+faststart',output.resolve(),cwd=tmp)
         else:ff(*inputs,'-map','0:v:0','-map','0:a:0','-c:v','copy','-c:a','aac','-b:a','192k','-ar','48000','-af',chain+f',aresample=48000,apad,atrim=end_sample={samples},asetpts=N/SR/TB','-movflags','+faststart',output.resolve(),cwd=tmp)
     progress(n-1,n,'复核音轨和时长')
+    stamp_sdr(output)
     info=probe(output)
     v=info['stream']
     if active_enc=='h264_copy' and (int(v.get('nb_frames') or 0)!=bounds[-1][1] or v['avg_frame_rate']!='30/1'):

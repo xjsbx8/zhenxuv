@@ -72,7 +72,8 @@ def observations(p,m,frames):
     """Use the original working colors at OCR resolution. Only process temporary samples."""
     import live_media as lm
     src=lm.verified(m);cache=p.folder/'Screen';cache.mkdir(exist_ok=True)
-    helper=lm.ROOT/'runtime/screen_ocr.exe'
+    import host
+    helper=host.ocr_helper()
     seen={}
     for start in range(0,len(frames),60):
         ns=frames[start:start+60]

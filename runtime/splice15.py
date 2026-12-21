@@ -9,6 +9,7 @@ def require(ok, message):
         raise ValueError(message)
 
 def mapping(report):
+    if 'timeline' in report:return report['timeline']
     clock = []
     for g in report.get('arc') or []:
         a,b = g['source_frames']
@@ -37,7 +38,7 @@ def ranges(cuts,clock):
         for v in e.get('views',[]):
             lo,hi=v['span']
             views.append((output(bisect.bisect_left(times,lo)),output(bisect.bisect_left(times,hi)),v))
-    return captions,views
+    return [c for c in captions if c[0]<c[1]],[v for v in views if v[0]<v[1]]
 
 def idrs(cuts,clock):
     # Reserve clean access points on first export, avoiding one/two-frame islands.
@@ -155,7 +156,8 @@ def pictures(report,cfg,clock,first,last):
         if l>=r:continue
         begin,end=clock[l]-at,clock[r-1]-at+1
         current=l
-        for i,im in enumerate(transfer_edit.compose(e,cfg,window=(begin,end)),begin):
+        kept=sorted(set(v-at for v in clock[l:r]))
+        for i,im in zip(kept,transfer_edit.compose(e,cfg,window=(begin,end,kept))):
             while current<r and clock[current]==i+at:
                 yield im
                 current+=1
@@ -248,6 +250,9 @@ def run(root):
     n=report['frames']
     index=book.read(parent/'index.json')
     clock=mapping(report)
+    import ripple
+    if set(cfg['patch']) & ripple.OPTIONS:
+        return ripple.run(root,parent,report,clock,index,cfg,start)
     changed=apply(report,clock,index,cfg['patch'])
     cfg['_arc']=report.get('arc')
     keys,extra,video,sound=inspect(src,n)
@@ -285,6 +290,7 @@ def run(root):
     stats=dict(changes=changed,encoded_ranges=spans,encoded=n-len(unchanged),copied=len(unchanged),
                audio_packets=len(sound[2]),timing=dict(prepare=ready-start,encode=rendered-ready,remux=joined-rendered,verify=now-joined))
     report.update(file=str(dest),incremental=stats,render_check=now-start)
+    ripple.srt(root,report,clock)
     book.store(root/'report.json',report)
     book.store(root/'index.json',index)
     mc.write(root/'clock.json',clock)

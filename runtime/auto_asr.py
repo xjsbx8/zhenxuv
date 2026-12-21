@@ -7,6 +7,7 @@ _WORKER_LOCK = threading.Lock()
 _WORKER_PROC = None
 
 
+_parallel=1
 def _get_model(model):
     os.environ['HF_HUB_OFFLINE'] = '1'
     if not re.fullmatch(r'[a-zA-Z0-9._-]+', model):
@@ -21,7 +22,8 @@ def _get_model(model):
         str(options[-1]) if options else model,
         device='cpu',
         compute_type='int8',
-        cpu_threads=threads,
+        cpu_threads=max(2,threads//_parallel),
+          num_workers=_parallel,
         local_files_only=True,
     )
     _MODELS[model] = w

@@ -8,6 +8,8 @@ import live_media as lm
 
 
 def detect():
+    if os.name!='nt':
+        raise ValueError('macOS 请通过 --root 明确指定本机剪映草稿根目录')
     base=Path.home()/'AppData/Local/JianyingPro/User Data/Projects/com.lveditor.draft'
     catalog=jy.read(base/'root_meta_info.json')
     records=sorted(catalog['all_draft_store'],key=lambda r:r.get('tm_draft_modified',0),reverse=True)

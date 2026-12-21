@@ -82,6 +82,7 @@ HW_ARGS = dict([
         ('h264_nvenc', ['-c:v', 'h264_nvenc', '-preset', 'p2', '-cq', '22', '-pix_fmt', 'yuv420p']),
         ('h264_qsv',   ['-c:v', 'h264_qsv', '-preset', 'veryfast', '-global_quality', '22', '-pix_fmt', 'nv12']),
         ('h264_amf',   ['-c:v', 'h264_amf', '-quality', 'speed', '-rc', 'cqp', '-qp_i', '22', '-qp_p', '22', '-pix_fmt', 'yuv420p']),
+        ('h264_videotoolbox', ['-c:v', 'h264_videotoolbox', '-b:v', '8M', '-pix_fmt', 'yuv420p']),
     ])
 
 def probe_hw_encoder():

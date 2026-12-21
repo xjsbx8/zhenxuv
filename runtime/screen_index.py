@@ -69,7 +69,8 @@ def scan(p, ref, a):
             except (OSError, ValueError, TypeError):
                 continue
 
-    helper = lm.ROOT/'runtime/screen_ocr.exe'
+    import host
+    helper = host.ocr_helper()
     args = [*lm.RESTRICT, '-threads', 2, '-ss', first / 30, '-i', src, '-an', '-t', (last - first) / 30]
     times = list(range(first, last, step))
     if times[-1] != last - 1:

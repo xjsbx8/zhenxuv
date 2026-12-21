@@ -5,17 +5,17 @@ import taste,editorial_arc
 import render_book as book
 from media_color import write,sha256
 
-GUIDE=('局部改字、换录屏用 patch，传上次 review 的 job、同一 skill_path、approved=true 和 patch_json 字符串。字幕与录屏各从 1 编号，rect 为原图像素，sample 为源秒。'
-       '多条真人口播优先 scan 传 speakers、可选 screens、用户 skill_path，按编号看图后 direct 传 brief_json。running 仅 wait。旧流程口播+录屏用 frame_flash。用户上传编导 Skill 后 prepare 一次，传 speakers、screens 绝对路径和 skill_path。'
-       'running 只用 wait 和 job，不重复开工程，不写脚本，不打开网页。prepared 必须看图后用 finish，'
-       '带上 job、原 skill_path、citations、rationale、matches，勿猜时间码。看不到图就报告。'
-       '只按明确要求用 revise 删句或全屏原开头。proof_only 只能审片。')
+GUIDE=('口播优先 scan → direct。scan 传用户上传的 skill_path、speakers 和可选 screens。仅在用户明确授权本次捕风历史检索和补录时，scan 可同时传 auto_history=true、approved=true 和 history_root 安装目录。按缺镜自动取证，无需另外 history 或重扫。'
+       'indexed 先看图、lines、gaps 与 Skill，再 direct 传 job、原 skill_path、approved=true、citations、rationale、brief_json。禁止猜测证据，缺画面保留真人。review 直接检查审片图、auto_review、corrections 并交付，不再渲染。'
+       'running 只 wait 同一 job，勿新建、写脚本、开网页。历史改动用 correction_job，局部返修 patch。手动补录 record 须明确授权区域。兼容旧 prepare → finish，prepared 需先看图。')
+if sys.platform=='darwin':
+    GUIDE=GUIDE.split('仅在用户')[0]+'捕风历史源不可用，缺镜请使用已有录屏或经明确授权后 record。'+GUIDE[GUIDE.index('indexed 先看图'):]
 def install(e):
     S,arr=e.S,e.array_of
     match=e.obj(dict(line=e.I,window=S,seen=S,before=S,after=S,subject=S,purpose=e.enum('action','context','detail','result'),
                      caption=S,heard_original=S),['line'])
-    e.tool('flash',GUIDE+' 返修和续接都要原附件。重测传 fresh=true。wait 默认等 18 秒。',dict(
-        brief_json=S,patch_json=S,approved=e.B,music_path=S,action=e.enum('scan','direct','patch','prepare','wait','finish','revise','status','resume'),job=S,speakers=arr(S),screens=arr(S),
+    e.tool('flash',GUIDE+' 返修和续接都要原附件。重测传 fresh=true。scan、direct、wait 默认最多等 24 秒。',dict(
+        correction_job=S,brief_json=S,patch_json=S,approved=e.B,music_path=S,auto_history=e.B,history_root=S,capture_window=S,capture_seconds=e.I,capture_rect=arr(e.I),action=e.enum('history','record','scan','direct','patch','prepare','wait','finish','revise','status','resume'),job=S,speakers=arr(S),screens=arr(S),
         skill_path=S,reference=S,actor_mode=e.enum('auto','off'),quality=e.enum('final','preview'),
         matches=arr(match),citations=arr(S),rationale=S,preserve_opening=e.B,drop_lines=arr(e.I),
         style=taste.schema(e,taste.TUTORIAL),wait_seconds=e.I,fresh=e.B),['action'])
@@ -55,17 +55,16 @@ def clean_id(job):
 
 @contextlib.contextmanager
 def lock(path):
-    import msvcrt
+    import host
     with path.open('a+b') as f:
         f.seek(0)
-        try:msvcrt.locking(f.fileno(),msvcrt.LK_NBLCK,1)
+        try:host.lock_nb(f)
         except OSError:
             yield False
             return
         try:yield True
         finally:
-            f.seek(0)
-            msvcrt.locking(f.fileno(),msvcrt.LK_UNLCK,1)
+            host.unlock(f)
 
 def state(root):
     data=book.read(root/'state.json')
@@ -125,8 +124,16 @@ def request(env,a,root):
     if op=='scan':
         if not a.get('speakers'):raise ValueError('需要口播素材')
         paths=[env.media(x) for x in a['speakers']+a.get('screens',[])]
-        if set(a)-{'action','speakers','screens','skill_path','wait_seconds','fresh'}:raise ValueError('scan 只接收原片与本次 Skill')
-        return dict(action=op,speakers=a['speakers'],screens=a.get('screens',[])),[(str(p),p.stat().st_size,p.stat().st_mtime_ns) for p in paths]
+        if set(a)-{'action','speakers','screens','skill_path','wait_seconds','fresh','auto_history','history_root','approved'}:raise ValueError('scan 参数无效')
+        args=dict(action=op,speakers=a['speakers'],screens=a.get('screens',[]))
+        if a.get('auto_history') is True and sys.platform=='darwin':
+            args['history_unavailable']=True
+        elif a.get('auto_history') is True:
+            path=Path(a.get('history_root',''))
+            if a.get('approved') is not True or not path.is_absolute() or str(path).startswith(chr(92)) or not (path/'windrecorder/query_service.py').is_file():
+                raise ValueError('自动补录须明确授权并提供本机已信任的捕风安装目录')
+            args.update(auto_history=True,approved=True,history_root=str(path.resolve()))
+        return args,[(str(p),p.stat().st_size,p.stat().st_mtime_ns) for p in paths]
     if op=='patch':
         if set(a)-{'action','job','skill_path','approved','patch_json','wait_seconds'} or a.get('approved') is not True:
             raise ValueError('patch 只接受 job、原 Skill、approved=true、patch_json 和等待时间')
@@ -139,12 +146,25 @@ def request(env,a,root):
     if op=='direct':
         parent=root/clean_id(a.get('job',''))
         prior=read_result(parent)
-        if prior['status']!='indexed' or not a.get('approved') or not a.get('citations') or not a.get('rationale'):raise ValueError('先核对 scan 图片及 Skill')
-        if set(a)-{'action','job','brief_json','citations','rationale','approved','music_path','skill_path','wait_seconds'}:raise ValueError('direct 存在多余参数，详见 M15.4 文档')
+        if prior['status']!='indexed' or a.get('approved') is not True or not a.get('citations') or not a.get('rationale'):raise ValueError('先核对 scan 图片及 Skill')
+        if set(a)-{'action','job','brief_json','citations','rationale','approved','music_path','skill_path','wait_seconds','correction_job'}:raise ValueError('direct 存在多余参数，详见 M15.4 文档')
         if not set(a['citations'])<={r[0] for r in prior['skill']}:raise ValueError('请使用本轮 scan 提供的 Skill 引用编号')
         if not a.get('brief_json'):raise ValueError('缺少编导 brief_json')
         args={k:a[k] for k in ('action','job','brief_json','citations','rationale','approved')}
+        def unique(pairs):
+            obj=dict(pairs)
+            if len(obj)!=len(pairs):raise ValueError('brief_json 含重复字段')
+            return obj
+        raw=args['brief_json'].strip()
+        fenced=re.fullmatch(r'```(?:json)?\s*(\{.*\})\s*```',raw,re.I|re.S)
+        brief=json.loads(fenced.group(1) if fenced else raw,object_pairs_hook=unique)
+        if not isinstance(brief,dict):raise ValueError('需要 JSON 对象')
+        args['brief_json']=json.dumps(brief,ensure_ascii=False,sort_keys=True,allow_nan=False,separators=(',',':'))
         inputs=[]
+        if a.get('correction_job'):
+            import review163
+            args['correction_job']=clean_id(a['correction_job'])
+            args['history_key']=book.key(review163.history(root,args['correction_job'],sha256(skill)))
         if a.get('music_path'):
             f=env.media(a['music_path']);args['music_path']=str(f);inputs.append((str(f),f.stat().st_size,f.stat().st_mtime_ns))
         return args,inputs
@@ -188,10 +208,26 @@ def command(env,a):
     base=env.PROJECTS/'Flash'
     base.mkdir(exist_ok=True)
     op=a['action']
-    seconds=max(0,min(24,a.get('wait_seconds',18)))
+    seconds=max(0,min(24,a.get('wait_seconds',24 if op in ('scan','direct','wait') else 18)))
+    if op=='history':
+        import history168
+        return history168.request(base,a)
+    if op=='record':
+        import record166
+        return record166.capture(base,a)
     if op in ('wait','status','resume'):
         root=base/clean_id(a.get('job',''))
-        if op=='wait':return wait(root,seconds)
+        if op=='wait':
+            result=wait(root,seconds)
+            if result.get('status')!='interrupted':return result
+            # Only a local job created with this instance's original attachment is replayable.
+            auth=root/'restart16.json'
+            if not book.valid(auth):return result
+            saved=book.read(auth)
+            if saved.get('attempts') or not book.valid(root/'request.json') or saved['request']!=sha256(root/'request.json'):return result
+            if book.read(root/'request.json').get('params',{}).get('action') not in ('scan','direct'):return result
+            a=dict(a,skill_path=saved['skill_path'])
+            op='resume'
         d=state(root)
         if op=='status':return d
         if d['status'] not in ('interrupted','error'):return wait(root,seconds)
@@ -209,7 +245,21 @@ def command(env,a):
         if not acquired:return receipt(root.name,'running',next='wait')
         previous=book.read(root/'state.json')
         if not previous or (op=='resume' and state(root)['status'] in ('error','interrupted')):
-            book.store(root/'request.json',req)
+            if req['params']['action'] in ('scan','direct'):
+                if req['version']!=env.RENDER_REV:raise ValueError('版本已变，需新任务')
+                if req['params']['action']=='direct' and op=='resume':
+                    parent=base/clean_id(req['params']['job'])
+                    if not book.valid(parent/'result.json') or book.read(parent/'request.json').get('skill')!=req['skill']:raise ValueError('原工程或 Skill 不匹配')
+                    for path,size,mtime in req['inputs']:
+                        stat=Path(path).stat()
+                        if (stat.st_size,stat.st_mtime_ns)!=(size,mtime):raise ValueError('音乐已变化')
+                if req['params']['action']=='scan':
+                    for path,size,mtime in req['inputs']:
+                        stat=Path(path).stat()
+                        if (stat.st_size,stat.st_mtime_ns)!=(size,mtime):raise ValueError('源文件已变化，需重新扫描')
+                book.store(root/'request.json',req)
+                book.store(root/'restart16.json',dict(skill_path=str(a['skill_path']),attempts=int(op=='resume'),request=sha256(root/'request.json')))
+            else:book.store(root/'request.json',req)
             info=receipt(root.name,'running',start=time.time(),stage='启动本机任务',project=previous.get('project'))
             write(root/'state.json',info)
             try:
@@ -269,6 +319,12 @@ def worker(root,options):
             for i,image in enumerate(pictures):
                 dest=root/(str(i)+'.jpg')
                 dest.write_bytes(image);book.seal(dest)
+            if params['action']=='direct':
+                scan_state=book.read(root.parent/params['job']/'state.json')
+                if 'start' in scan_state and 'end' in scan_state:
+                    data['flow_seconds']=dict(scan=round(scan_state['end']-scan_state['start'],3),
+                        between_jobs=round(info['start']-scan_state['end'],3),direct=round(time.time()-info['start'],3),
+                        total=round(time.time()-scan_state['start'],3))
             book.store(root/'result.json',dict(data,pictures=len(pictures)))
             write(root/'state.json',dict(info,status='ready',project=data['project'],end=time.time(),stage='完成'))
             return
@@ -296,7 +352,7 @@ def worker(root,options):
         book.store(root/'result.json',dict(data,pictures=len(pictures)))
         write(root/'state.json',dict(info,status='ready',project=data['project'],end=time.time(),stage='完成'))
     except Exception as exc:
-        write(root/'state.json',dict(info,status='error',end=time.time(),issues=[str(exc)[:480]],
+        write(root/'state.json',dict(info,status='error',end=time.time(),issues=[str(exc)[-480:]],
               next='核对问题后再提交。任务异常中断可传原附件 resume。'))
 
 if __name__=='__main__':

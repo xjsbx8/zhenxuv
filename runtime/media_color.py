@@ -519,7 +519,11 @@ def transcode(m,src,target,proxy=True,screen_filter=None,matte=None):
     if m['audio']:
         args+=['-map','0:a:0','-af','aresample=48000:async=1:first_pts=0','-ar',48000,
                '-ac',2,'-c:a','pcm_s16le']
-    try:ff(*args,target)
+    try:
+        ff(*args,target)
+        if m['w']:
+            import live_media
+            live_media.stamp_sdr(target)
     except ValueError as exc:
         raise ValueError('无法按指定色彩路径解码，请检查 FFmpeg、原片或换源转码。'+str(exc)) from exc
     _,v,a=read_streams(target)

@@ -11,7 +11,8 @@ PROFILES={'natural':(.49,.22,.52,.74,.46,.65,.5,.85),
           'noisy':(.78,.35,.56,.88,.62,.72,.49,.93),
           'room':(.4,.68,.45,.74,.4,.63,.48,.85)}
 GUIDE="""For spoken voice, frame_voice analyze or audition (original and processed WAVs), then apply with revision. Leave music and intentional ambience untreated. Use voice="natural" on frame_finish or frame_apply for requested dialogue cleanup. Never claim to reconstruct lost syllables or remove all echo."""
-BIN=Path(__file__).resolve().with_name('voice_dsp.exe')
+import host
+BIN=host.voice_bin()
 RATE=48000
 def settings(preset,custom=None):
     import live_media as lm
@@ -131,7 +132,7 @@ def normalize(src,dest,n,target):
 def bundle(pool,seq,folder,target,original=False):
     import live_media as lm
     parts=runs(seq,pool)
-    if not BIN.is_file():raise ValueError('缺少 voice_dsp.exe，请重新完整解压发布包')
+    if not BIN.is_file():raise ValueError('缺少 '+BIN.name+'，请重新完整解压发布包或运行 native/macos/build.sh')
     for m in {r['source'] for r in parts}:lm.verified(pool[m])
     sig=lm.digest([REV,hashlib.sha256(BIN.read_bytes()).hexdigest(),parts,target])
     root=folder/'Voice';root.mkdir(exist_ok=True)

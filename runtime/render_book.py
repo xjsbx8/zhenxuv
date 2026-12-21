@@ -30,19 +30,18 @@ def store(path,data):
 @lru_cache(None)
 def code_id():
     base=Path(__file__).parent
-    return key([(f.name,mc.sha256(f)) for f in sorted(base.glob('*.py')) if f.stem not in ('variants','variant_pixels','variant_media','workflow_clock','tutorial','render_book')]+[('optics',mc.sha256(base/'optics.dll'))])
+    return key([(f.name,mc.sha256(f)) for f in sorted(base.glob('*.py')) if f.stem not in ('variants','variant_pixels','variant_media','workflow_clock','tutorial','render_book')]+[('optics',mc.sha256(__import__('host').optics_lib()))])
 
 @contextlib.contextmanager
 def lease(root):
-    import msvcrt
+    import host
     root.mkdir(exist_ok=True)
     with (root/'render.lock').open('a+b') as f:
-        try:msvcrt.locking(f.fileno(),msvcrt.LK_NBLCK,1)
+        try:host.lock_nb(f)
         except OSError:raise ValueError('同一工程仍在渲染，请先查进度') from None
         try:yield
         finally:
-            f.seek(0)
-            msvcrt.locking(f.fileno(),msvcrt.LK_UNLCK,1)
+            host.unlock(f)
 
 def book(folder):
     return Path(folder)/'RenderBook'

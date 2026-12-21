@@ -70,8 +70,10 @@ def normalized(c,mode,duration):
 
 @lru_cache(None)
 def native():
-    try:d=ct.CDLL(str(ROOT/'optics.dll'))
-    except OSError as ex:raise ValueError('缺少 Windows x64 运镜库，请重新完整解压发布包') from ex
+    import host
+    lib=host.optics_lib()
+    try:d=ct.CDLL(str(lib))
+    except OSError as ex:raise ValueError('缺少运镜库 '+lib.name+'，请重新完整解压或运行 native/macos/build.sh') from ex
     P,I=ct.c_void_p,ct.c_int
     d.panel.argtypes=[P,I,I,P,I,I,P]
     d.backdrop.argtypes=d.ink.argtypes=[P,I,I,P,I,I,P]

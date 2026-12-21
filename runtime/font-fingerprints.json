@@ -33,5 +33,19 @@
     "file": "NotoSerifSC-VF.ttf",
     "origin": "Local Windows Fonts",
     "reference": "http://scripts.sil.org/OFL"
+  },
+  "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da": {
+    "family": "Noto Sans SC",
+    "license": "SIL OFL 1.1",
+    "file": "NotoSansSC[wght].ttf",
+    "origin": "Homebrew font-noto-sans-sc",
+    "reference": "http://scripts.sil.org/OFL"
+  },
+  "050080d9255a86808f2945bffac582b31ef32bc36411ce29563b4961670c66f9": {
+    "family": "Noto Serif SC",
+    "license": "SIL OFL 1.1",
+    "file": "NotoSerifSC[wght].ttf",
+    "origin": "Homebrew font-noto-serif-sc",
+    "reference": "http://scripts.sil.org/OFL"
   }
 }
