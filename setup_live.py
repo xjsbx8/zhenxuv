@@ -31,10 +31,11 @@ def install(mode):
             block=block.replace('\n'+end+'\n','\nenv = { FRAME_AI_PYTHON = '+quoted(server['env']['FRAME_AI_PYTHON'])+' }\n'+end+'\n')
         if mode=='config':
             flash_server=dict(server,env=dict(server.get('env',{}),FRAME_TOOL_PROFILE='flash',PYTHONUTF8='1'))
-            for filename,content in [('zhenxuv.flash.mcp.json',json.dumps({'mcpServers':{'zhenxuv':flash_server}},ensure_ascii=False,indent=2)),('zhenxuv.mcp.json',json.dumps({'mcpServers':{'zhenxuv':server}},ensure_ascii=False,indent=2)),('zhenxuv.toml.example',block)]:
+            kimi_server=dict(server,env=dict(server.get('env',{}),FRAME_TOOL_PROFILE='kimi-flash',PYTHONUTF8='1'))
+            for filename,content in [('zhenxuv.kimi-flash.mcp.json',json.dumps({'mcpServers':{'zhenxuv':kimi_server}},ensure_ascii=False,indent=2)),('zhenxuv.flash.mcp.json',json.dumps({'mcpServers':{'zhenxuv':flash_server}},ensure_ascii=False,indent=2)),('zhenxuv.mcp.json',json.dumps({'mcpServers':{'zhenxuv':server}},ensure_ascii=False,indent=2)),('zhenxuv.toml.example',block)]:
                 (root/filename).write_text(content,encoding='utf-8')
                 print(root/filename)
-            print('支持豆包工作、Codex 等兼容本地 MCP 的 Agent。')
+            print('支持 Kimi Flash 配置、豆包工作、Codex 等兼容本地 MCP 的 Agent。')
             print('本地 MCP / stdio\ncommand =',sys.executable,'\nargs =',json.dumps(args,ensure_ascii=False))
             return
     old=cfg.read_bytes() if cfg.exists() else b''

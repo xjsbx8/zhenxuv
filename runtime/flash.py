@@ -2,10 +2,12 @@
 import base64,contextlib,json,os,re,subprocess,sys,time,hashlib
 from pathlib import Path
 import taste,editorial_arc
+import commerce_skill as commerce
+import kimi_flash, decisions175
 import render_book as book
 from media_color import write,sha256
 
-GUIDE=('口播优先 scan → direct。scan 传用户上传的 skill_path、speakers 和可选 screens。仅在用户明确授权本次捕风历史检索和补录时，scan 可同时传 auto_history=true、approved=true 和 history_root 安装目录。按缺镜自动取证，无需另外 history 或重扫。'
+GUIDE=('口播优先 scan → direct。电商创作 scan 传 user_request 自动选内置 Skill，后续省略 skill_path。其余任务 scan 传用户上传的 skill_path、speakers 和可选 screens。仅在用户明确授权本次捕风历史检索和补录时，scan 可同时传 auto_history=true、approved=true 和 history_root 安装目录。按缺镜自动取证，无需另外 history 或重扫。'
        'indexed 先看图、lines、gaps 与 Skill，再 direct 传 job、原 skill_path、approved=true、citations、rationale、brief_json。禁止猜测证据，缺画面保留真人。review 直接检查审片图、auto_review、corrections 并交付，不再渲染。'
        'running 只 wait 同一 job，勿新建、写脚本、开网页。历史改动用 correction_job，局部返修 patch。手动补录 record 须明确授权区域。兼容旧 prepare → finish，prepared 需先看图。')
 if sys.platform=='darwin':
@@ -14,17 +16,18 @@ def install(e):
     S,arr=e.S,e.array_of
     match=e.obj(dict(line=e.I,window=S,seen=S,before=S,after=S,subject=S,purpose=e.enum('action','context','detail','result'),
                      caption=S,heard_original=S),['line'])
-    e.tool('flash',GUIDE+' 返修和续接都要原附件。重测传 fresh=true。scan、direct、wait 默认最多等 24 秒。',dict(
-        correction_job=S,brief_json=S,patch_json=S,approved=e.B,music_path=S,auto_history=e.B,history_root=S,capture_window=S,capture_seconds=e.I,capture_rect=arr(e.I),action=e.enum('history','record','scan','direct','patch','prepare','wait','finish','revise','status','resume'),job=S,speakers=arr(S),screens=arr(S),
+    e.tool('flash','专业剪辑用 editor + 成片 job，用户要求打开时 show=true，editor_diff 读取手工变更。'+decisions175.GUIDE+GUIDE+' 自定义编导返修和续接都要原附件。重测传 fresh=true。scan、direct、wait 默认最多等 24 秒。',dict(
+        brief={'type':'object','description':'直接提交分镜对象，和 brief_json 二选一。order 为口播ID数组，picks 为候选ID和事实对数组，views 为精细画面。'},correction_job=S,brief_json=S,patch_json=S,approved=e.B,music_path=S,auto_history=e.B,history_root=S,capture_window=S,capture_seconds=e.I,capture_rect=arr(e.I),show=e.B,action=e.enum('editor','editor_diff','history','record','scan','direct','patch','prepare','wait','finish','revise','status','resume'),job=S,speakers=arr(S),screens=arr(S),
         skill_path=S,reference=S,actor_mode=e.enum('auto','off'),quality=e.enum('final','preview'),
         matches=arr(match),citations=arr(S),rationale=S,preserve_opening=e.B,drop_lines=arr(e.I),
         style=taste.schema(e,taste.TUTORIAL),wait_seconds=e.I,fresh=e.B),['action'])
 
 def active(client):
     profile=os.getenv('FRAME_TOOL_PROFILE','auto').strip().lower()
-    return profile=='flash' or (profile=='auto' and re.search('doubao|豆包',client,re.I) is not None)
+    return kimi_flash.enabled or profile=='flash' or (profile=='auto' and re.search('doubao|豆包',client,re.I) is not None)
 
 def normalize(a):
+    a=decisions175.normalize(a)
     # Only repair unambiguous serialization mistakes, never infer a match or permission.
     a=dict(a)
     for k in ('speakers','screens','citations','matches','drop_lines'):
@@ -159,6 +162,10 @@ def request(env,a,root):
         fenced=re.fullmatch(r'```(?:json)?\s*(\{.*\})\s*```',raw,re.I|re.S)
         brief=json.loads(fenced.group(1) if fenced else raw,object_pairs_hook=unique)
         if not isinstance(brief,dict):raise ValueError('需要 JSON 对象')
+        index=parent/'index.json'
+        if not book.valid(index):raise ValueError('索引已损坏，请重新扫描')
+        brief=decisions175.canonical(brief,prior,book.read(index))
+        args['citations']=sorted(set(args['citations']))
         args['brief_json']=json.dumps(brief,ensure_ascii=False,sort_keys=True,allow_nan=False,separators=(',',':'))
         inputs=[]
         if a.get('correction_job'):
@@ -203,7 +210,16 @@ def request(env,a,root):
         if k in a:params[k]=a[k]
     return params,[]
 
-def command(env,a):
+def annotate(data):
+    if commerce.worker_template:
+        data['commerce']=dict(origin=commerce.SOURCE,template=commerce.worker_template,brief=commerce.RULE)
+        if data.get('lines') and isinstance(data['lines'],list):
+            data['commerce']['review']=commerce.audit([dict(id=r.get('line',i+1),caption=r.get('text','')) for i,r in enumerate(data['lines']) if isinstance(r,dict)])
+        if 'next' in data:
+            data['next']='内置电商编导，省略附件路径。'+data['next'].replace('原 skill_path、','').replace('skill_path、','')
+
+
+def command(env,a,template=None):
     import secrets
     base=env.PROJECTS/'Flash'
     base.mkdir(exist_ok=True)
@@ -237,6 +253,9 @@ def command(env,a):
     else:
         params,inputs=request(env,a,base)
         req=dict(params=params,inputs=inputs,skill=sha256(a['skill_path']),version=env.RENDER_REV)
+        if template:
+            if req['skill']!=commerce.DIGEST:raise ValueError('内置电商包校验失败')
+            req['commerce']=template
         if op=='prepare':req['taste']=taste.snapshot(taste.TUTORIAL)
         ident=book.key(req)[:32] if not (a.get('fresh') and op in ('prepare','scan')) else secrets.token_hex(16)
         root=base/ident
@@ -312,10 +331,14 @@ def worker(root,options):
         req=book.read(root/'request.json')
         if req['version']!=env.RENDER_REV:raise ValueError('引擎已变化，请新建任务')
         if sha256(options['skill_path'])!=req['skill']:raise ValueError('附件已变化')
+        commerce.worker_template=req.get('commerce')
+        if commerce.worker_template and (req['skill']!=commerce.DIGEST or options['skill_path']!=str(commerce.BUNDLE)):
+            raise ValueError('电商任务和内置文件不匹配')
         params=dict(req['params'],skill_path=options['skill_path'])
         if params['action'] in ('scan','direct','patch'):
             import fast_direct
             data,pictures=fast_direct.task(env,params,root,progress)
+            annotate(data)
             for i,image in enumerate(pictures):
                 dest=root/(str(i)+'.jpg')
                 dest.write_bytes(image);book.seal(dest)
@@ -346,6 +369,7 @@ def worker(root,options):
                 next='请按提示修正后重交，保留原 prepared job。忙碌时稍后 resume。'))
             return
         data,pictures=compact(env,res)
+        annotate(data)
         for i,image in enumerate(pictures):
             dest=root/(str(i)+'.jpg')
             dest.write_bytes(image);book.seal(dest)

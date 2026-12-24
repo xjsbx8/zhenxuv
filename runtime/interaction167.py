@@ -1,5 +1,5 @@
 """Evidence candidates, never an assertion of physical input or business success."""
-import re, subprocess as sp
+import re, difflib, subprocess as sp
 import auto164 as qa
 RULES=dict(search='找不到|忘记.{0,5}在哪|找到|搜一下|搜一搜|查找|搜索|检索|查询|搜个|关键词',submit='发送|提交|发给',open='打开|点开|双击|进入',switch='切换|切到|换成',export='导出|另存|保存|下载',edit='编辑|改成|调整|滑动|拖动|修改|输入|粘贴|添加|导入|上传',play='回放|播放|暂停|预览',select='选择|点击|勾选|选中|点一下')
 def asks(s):
@@ -45,7 +45,31 @@ def inspect(path,meta):
   before,after=words(rows[left]),words(rows[right])
   added=sorted(after-before);lost=sorted(before-after)
   context=' '.join(sorted(before|after))
-  if any(qa.risk(' '.join(v['text'] for v in row)) for row in rows[left:right+1]) or qa.waiting(''.join(after)) or qa.failed(''.join(after)):continue
+  if any(qa.risk(' '.join(v['text'] for v in row)) for row in rows[left:right+1]):continue
+  # A stationary peripheral label is not the outcome of a newly observed action.
+  # Keep central, changed, moved and ambiguous failures as vetoes.
+  def peripheral(r):
+   return r['x']+r['w']<.30 or r['x']>.76
+  def fixed(r):
+   return peripheral(r) and all(any(qa.clean(s['text'])==qa.clean(r['text']) and
+       abs(s['x']-r['x'])<.008 and abs(s['y']-r['y'])<.008 for s in block) for block in rows[left:right])
+  failures=[r for r in rows[right] if qa.failed(r['text']) or qa.waiting(qa.clean(r['text']))]
+  if any(not fixed(r) for r in failures):continue
+  if (qa.failed(''.join(after)) or qa.waiting(''.join(after))) and not failures:continue
+  # Detect sent text by matching a long input near the bottom with its later
+  # transcript position. This is a review candidate, never proof of success.
+  pair=next(((r,s) for r in rows[left] for s in rows[right] if len(qa.clean(s['text']))>=9 and r['y']>.7 and len(qa.clean(r['text']))>=9 and s['y']<r['y']-.28
+       and difflib.SequenceMatcher(None,qa.clean(r['text']),qa.clean(s['text'])).ratio()>=.85
+       ),None)
+  moved=pair is not None
+  transfer=None
+  if pair:
+   start_row,dest_row=pair
+   # Bound the hand-off with the last and first observed states, never time it from the transcript.
+   for j in range(left+1,right+1):
+    if any(abs(r['y']-dest_row['y'])<.05 and difflib.SequenceMatcher(None,qa.clean(r['text']),qa.clean(dest_row['text'])).ratio()>=.85 for r in rows[j]):
+     transfer=[start_row['y']+start_row['h']/2,dest_row['y']+dest_row['h']/2,keys[j-1][0]/fps,keys[j][0]/fps]
+     break
   delta=cv.absdiff(frames[keys[left][0]],frames[keys[right][0]])
   y,x=np.where(delta>28)
   if len(x)<35:continue
@@ -54,10 +78,18 @@ def inspect(path,meta):
   tags=asks(evidence)
   if re.search('搜索结果|找到.*项|检索结果|匹配项',evidence):tags.append('search')
   if before and after and (added or lost):tags+=['switch','open']
+  if moved:tags.append('submit')
   if len(group)>=2 and len(x)<.25*delta.size:tags+=['edit','select']
-  out.append(dict(sample=[max(0,(a-3)/fps),round(min(meta['duration']-.02,(b+5)/fps),3)],change=a/fps,
+  left_edge=300 if any(r['x']<.30 for r in failures) else 0
+  right_edge=760 if any(r['x']>.76 for r in failures) else 1000
+  labels=[]
+  for r in rows[right]:
+   label=qa.clean(r['text'])
+   if label in added[:14] and r['x']*1000>=left_edge and (r['x']+r['w'])*1000<=right_edge:
+    labels.append((added.index(label),[round(r[k]*1000) for k in ('x','y','w','h')]))
+  out.append(dict(transfer=transfer,labels=labels,focus=[left_edge,0,right_edge-left_edge,1000],sample=[max(0,(a-3)/fps),round(min(meta['duration']-.02,(b+5)/fps),3)],change=a/fps,
    roi=[round(float(v),3) for v in (x.min()/240,y.min()/136,(x.max()+1)/240,(y.max()+1)/136)],
-   kinds=sorted(set(tags)),added=added[:14],removed=lost[:10],context=context[:320],changes=len(group),state='candidate' if added else 'visual_only'))
+   stationary_failure=bool(failures),moved_text=moved,kinds=sorted(set(tags)),added=added[:14],removed=lost[:10],context=context[:320],changes=len(group),state='candidate' if added else 'visual_only'))
  return out
 def choose(s,index):
  hits=[]

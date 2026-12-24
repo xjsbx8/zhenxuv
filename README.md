@@ -4,7 +4,7 @@
 
 从一堆原始素材，到一条完整的作品，只需要一次对话。
 
-`v1.0.6` · `Windows` · `macOS Beta` · `MCP` · `Local-first`
+`v1.0.7` · `Windows` · `macOS Beta` · `MCP` · `Local-first`
 
 [快速开始](#-快速开始) · [下载最新版本](https://github.com/xjsbx8/zhenxuv/releases/latest) · [功能介绍](功能介绍.md) · [使用示例](#-像跟剪辑师沟通一样) · [更新日志](https://github.com/xjsbx8/zhenxuv/releases)
 
@@ -29,6 +29,10 @@ AI Agent 负责理解你的创作意图，帧序负责执行剪辑。
 
 > 参考我发你的这条优秀作品，学习它的剪辑节奏、构图和情绪表达，用我的素材重新创作一条。
 
+做电商带货也可以一句话开始（内置电商编导自动启用，无需另备 Skill）：
+
+> 给上班族剪一条保温杯带货短片，开头先看有没有漏水。
+
 甚至可以继续返修：
 
 > 开头有点拖沓，前两秒先展示效果。第 15 秒的操作画面换一下，其他地方保持不变。
@@ -39,7 +43,7 @@ AI Agent 负责理解你的创作意图，帧序负责执行剪辑。
 | --- | --- | --- |
 | 真人口播精剪 | 去除重复、卡词、停顿，智能运镜 | [真人口播精剪与人物抠像](docs/真人口播精剪与人物抠像.md) · [M15.4](docs/M15.4.md) · [M15.5](docs/M15.5.md) |
 | AI 工具教学 | 口播与录屏语义同步 | [M11.9 操作教程与真人表演编导](docs/M11.9.md) · [M16.5](docs/M16.5.md) |
-| 电商好物分享 | 商品展示、情绪节奏、视觉包装 | [M12.8 真人电商试用短片](docs/M12.8.md) · [创意编导](docs/创意编导.md) |
+| 电商好物分享 | 内置电商编导、商品展示、情绪节奏、视觉包装 | [内置电商编导](docs/commerce.md) · [M12.8](docs/M12.8.md) · [创意编导](docs/创意编导.md) |
 | 旅行与生活记录 | 音乐节拍、人物与景色、歌词联动 | [M13.1 旅行实拍](docs/M13.1.md) · [M13.4](docs/M13.4.md) · [M13.7](docs/M13.7.md) |
 
 每个案例都可以查看原始素材、用户指令、剪辑过程与实际耗时，详见对应案例文档。
@@ -72,7 +76,7 @@ AI Agent 负责理解你的创作意图，帧序负责执行剪辑。
 
 - 真人口播精剪与多次重拍择优
 - 口播重说、卡词、断句与漏字检查
-- 口播和录屏自动匹配
+- 口播和录屏自动匹配与候选选镜（先检查字幕与画面冲突再渲染）
 - 多方案创作与择优
 - 情绪曲线与全片节奏规划
 - 多图层合成与画中画
@@ -103,6 +107,12 @@ AI Agent 负责理解你的创作意图，帧序负责执行剪辑。
 - 多比例输出：9:16 / 16:9 / 1:1 / 3:4
 - 批量混剪与多版本生产（每批 1–30 版）
 
+### 07 · 可视化精剪与多轨工作台（1.0.7 新增）
+
+- **专业剪辑编辑器**：新建横竖屏工程，或在 Flash 口播配录屏完成后说「打开这条任务的专业剪辑」，在可视化界面里调整画面、录屏、字幕和混音，支持特效、转场、撤销/重做与本地逐帧导出 MP4。
+- **多轨精剪工作台**：在普通工程说「打开工作台」进入多轨精剪；双击字幕就地改字、按 M 打点、`Ctrl`/`⌘`+滚轮缩放、拖动吸附与 `Alt` 微调。
+- 专业剪辑需 Node.js 22+、FFmpeg 与 Chrome 或 Edge，无需安装 npm 依赖；普通工作台默认不自动弹出。
+
 ## 🧠 它是如何工作的？
 
 ```mermaid
@@ -131,6 +141,7 @@ flowchart TD
 | 参考视频风格学习 | 支持，持续优化 |
 | 剪映工程交付 | 支持 |
 | 局部增量返修 | 支持 |
+| 可视化多轨精剪 / 专业编辑器 | 支持（基于 Kanvis Studio 改造） |
 | MCP 工具 | 70 个（标准首屏 27 个，Flash 首屏 11 个） |
 | 平台 | Windows / macOS（Beta） |
 | 使用许可 | PolyForm Noncommercial 1.0.0（仅限非商业用途，严禁商用） |
@@ -145,6 +156,7 @@ flowchart TD
 3. 按需安装依赖（命令脚本可能联网安装 Python 包）：
    - `Install-AI.cmd`：本地转写、教程混剪、跟踪与抠像（创建 `.ai`）；已有环境可设置 `FRAME_AI_PYTHON`。中文口播默认读取本机 Faster-Whisper `small`，需先准备权重。
    - `Install-SDK.cmd`：剪映草稿支持，安装后重新生成 MCP 配置并重启宿主；实机打开与导出另需兼容的剪映客户端。
+   - `Open-Editor.cmd`：打开 1.0.7 新增的专业剪辑编辑器（需 Node.js 22+、FFmpeg、Chrome 或 Edge）。
    - 录屏文字与隐私预检：启用 Windows OCR 对应语言，允许程序访问本地临时图。
 4. 先装依赖再配置客户端。连接成功后问「帧序怎么用，列出我能做的剪辑类型」，收到文字帮助即可确认连接。
 
@@ -189,6 +201,16 @@ zsh Run.sh config
 </details>
 
 <details>
+<summary><b>接入 Kimi K3.2 Flash</b></summary>
+
+1. 运行 `MCP-Config.cmd`（macOS 为 `zsh Run.sh config`）生成 `zhenxuv.kimi-flash.mcp.json`。
+2. 在兼容 stdio 和图像工具结果的宿主中使用该配置（不要与已有帧序服务同名重复注册）。
+3. 在宿主选择 K3.2 Flash 并重启；连接后工具模式应为 `kimi-flash`（初始 5 个工具）。也可设置 `FRAME_TOOL_PROFILE=kimi-flash` 强制启用。
+4. 模型由宿主选用，帧序不会创建云端账户、修改模型档位或把素材额外发送给 Kimi API；Kimi 客户端与 macOS 实机尚未完成验收。详见 [Kimi-Flash 配置说明](docs/Kimi-Flash.md)。
+
+</details>
+
+<details>
 <summary><b>接入其他 MCP 客户端</b></summary>
 
 1. 运行 `MCP-Config.cmd`（macOS 为 `zsh Run.sh config`）。
@@ -206,14 +228,14 @@ zsh Run.sh config
 - 独立 Markdown 文件
 - 带 `name` 与 `instructions` 的帧序 JSON
 
-在对话中上传并说明用它来剪这条视频，Agent 会通过 `frame_skill` 为当前工程激活。素材查看、指定位置剪切、手动编辑和导出可以独立使用，不需要 Skill。详见 [Skill 开发指南](#skill-开发指南)。
+在对话中上传并说明用它来剪这条视频，Agent 会通过 `frame_skill` 为当前工程激活。**电商带货除外**：1.0.7 内置了电商编导，发商品素材直接提出带货需求即可自动启用（你上传的编导 Skill 优先，说「不要使用电商模式」可关闭）；其他自主编导仍需提供你自己的 Skill。素材查看、指定位置剪切、手动编辑和导出可以独立使用，不需要 Skill。详见 [Skill 开发指南](#skill-开发指南)。
 
 </details>
 
 <details>
 <summary><b>完成第一次剪辑</b></summary>
 
-1. 运行 `Try-Live.cmd`（macOS 为 `zsh Run.sh demo`）体验内置示例素材，确认环境与连接。
+1. 运行 `Try-Live.cmd`（macOS 为 `zsh Run.sh demo`）体验内置示例素材，确认环境与连接；或运行 `Open-Editor.cmd`（macOS 为 `Open-Editor.command`）打开 1.0.7 新增的专业剪辑。
 2. 把素材（口播、录屏、图片或文件夹路径）和你的编导 Skill 发给 Agent。
 3. 直接说出你想要的视频：比例、时长、用途、禁止项。
 4. Agent 先给出计划或审片版；查看审片拼图或预览，确认后再渲染母版或导出剪映草稿。
@@ -232,16 +254,17 @@ zsh Run.sh config
 | --- | --- | --- |
 | 真人口播精剪 | 删口误、口播重说检查、抠像与人物背后排版、时间轴返修 | [M15.4](docs/M15.4.md) · [M15.5](docs/M15.5.md) · [M15.6](docs/M15.6.md) · [真人口播精剪与人物抠像](docs/真人口播精剪与人物抠像.md) |
 | 口播 + 录屏教学 | 操作步骤对齐、成品前置、缺失提示、同稿纠错 | [M11.9](docs/M11.9.md) · [M16.1](docs/M16.1.md) · [M16.5](docs/M16.5.md) |
-| 电商好物与试用 | 达人电商短片、情绪节奏、视觉包装、商品一致 | [M12.8](docs/M12.8.md) · [M14.3](docs/M14.3.md) · [创意编导](docs/创意编导.md) |
+| 电商好物与试用 | 内置电商编导、达人电商短片、情绪节奏、视觉包装 | [内置电商编导](docs/commerce.md) · [M12.8](docs/M12.8.md) · [M14.3](docs/M14.3.md) · [创意编导](docs/创意编导.md) |
 | 旅行与生活记录 | 实拍、多图层、创意文字、音乐卡点 | [M13.1](docs/M13.1.md) · [M13.2](docs/M13.2.md) · [M13.4](docs/M13.4.md) · [M13.7](docs/M13.7.md) |
 | 参考片学习 | 逐段分析参考片、风格与手法迁移 | [M12.1](docs/M12.1.md) · [M12.2](docs/M12.2.md) · [M14.1](docs/M14.1.md) |
 | 商业批量混剪 | 同款多开头 1–30 版、批量体检与统一音量 | [商业化批量混剪](docs/商业化批量混剪.md) · [批量复核](docs/批量复核.md) |
 | 修图对比演示 | 教学示范显影、画布往返与成片核验 | [M12.5](docs/M12.5.md) · [M12.6](docs/M12.6.md) |
 | 原创 IP 角色 | 小熊情景表演、口型与动作衔接 | [M11.3-IP](docs/M11.3-IP.md) · [M11.4](docs/M11.4.md) |
+| 手动精剪与二次创作 | 多轨精剪工作台、专业剪辑编辑器分层调整与 MP4 导出 | [M17.5](docs/M17.5.md) · [M17.6](docs/M17.6.md) |
 
 ## Skill 开发指南
 
-编导 Skill 是你自己的创作方法论，决定「怎么剪、为什么这样剪」。帧序只执行你提供的 Skill，不会替用户生成或默认套用。
+编导 Skill 是你自己的创作方法论，决定「怎么剪、为什么这样剪」。除电商带货可自动启用内置电商编导外，自主编导只执行你提供的 Skill，不会替用户生成或默认套用；你上传的编导附件始终优先于内置电商编导。
 
 - **写什么**：用途与比例、镜头职责、节奏与留白原则、字幕与包装边界、禁用元素、审片标准与验收方法。
 - **怎么写**：可参考 [M11.9 编导规则与验收方法](docs/M11.9.md)、[M14.2 剪辑技法库](docs/M14.2.md)、[M11.8 反馈记忆](docs/M11.8.md) 与 [M14.1 参考片反推](docs/M14.1.md)。
@@ -251,10 +274,10 @@ zsh Run.sh config
 ## MCP 开发文档
 
 - **传输方式**：本地 stdio MCP 服务，入口 `agent.py`，由宿主客户端启动。
-- **工具数量**：共 70 个工具，分为 `standard`、`direction`、`audio`、`style`、`privacy`、`transcript`、`motion`、`intelligence`、`catalog`、`demos` 分组；标准首屏 27 个，Flash 首屏 11 个。
+- **工具数量**：共 70 个 MCP 工具（含 `frame_flow` 多步调度与 `frame_dedup` 按需去重），分为 `standard`、`direction`、`audio`、`style`、`privacy`、`transcript`、`motion`、`intelligence`、`catalog`、`demos` 分组；标准首屏 27 个，Flash 首屏 11 个，`kimi-flash` 首屏 5 个，`full` 全量 70 个（包内功能介绍索引表列出其余 68 个）。
 - **按需展开**：`frame_tools(action="expand", group="audio")` 展开分组，`group="all"` 展开全部，`frame_tools(action="help", query="口播录屏")` 返回文字帮助。
 - **工作流**：普通与 Flash 模式均可通过 `frame_flow` 查询、预检和执行多步任务。
-- **参考文档**：[功能介绍 · MCP 工具索引](功能介绍.md#mcp-工具索引) · [M11.7 Flash 接入](docs/M11.7.md) · [M15.4 真人口播与录屏](docs/M15.4.md) · [M16.1 统一任务调度](docs/M16.1.md) · [双平台安装与自检](docs/macOS.md)
+- **参考文档**：[功能介绍 · MCP 工具索引](功能介绍.md#mcp-工具索引) · [M11.7 Flash 接入](docs/M11.7.md) · [M15.4 真人口播与录屏](docs/M15.4.md) · [M16.1 统一任务调度](docs/M16.1.md) · [M17.5 多轨精剪与选镜](docs/M17.5.md) · [M17.6 专业剪辑](docs/M17.6.md) · [双平台安装与自检](docs/macOS.md)
 
 ## 性能测试
 
@@ -296,6 +319,7 @@ zsh Run.sh config
 ## Roadmap
 
 - [ ] macOS 实机验收与 Intel Mac 构建验证
+- [ ] Kimi K3.2 Flash 客户端实机与端到端验收
 - [ ] 豆包工作 DeepSeek V4.1 Flash 实机整片计时
 - [ ] 参考片学习与风格迁移持续优化
 - [ ] 继续完善人声与配乐处理（声音生成与克隆由宿主能力提供）
@@ -328,7 +352,7 @@ Windows x64 已本机验证；macOS Apple Silicon 为 Beta，尚未实机验收�
 <details>
 <summary><b>为什么需要上传编导 Skill？</b></summary>
 
-自主编导严格按你的 Skill 执行，避免千篇一律的模板。素材查看、指定剪切、编辑与导出不依赖 Skill；详见 [Skill 开发指南](#skill-开发指南)。
+自主编导（电商带货除外）严格按你的 Skill 执行，避免千篇一律的模板；内置电商编导可在电商意图下自动启用，你的 Skill 优先。素材查看、指定剪切、编辑与导出不依赖 Skill；详见 [Skill 开发指南](#skill-开发指南)。
 
 </details>
 
@@ -354,6 +378,20 @@ Flash 模式用原 `job` 调用 wait 查询或继续等待；教程流程用原 
 </details>
 
 <details>
+<summary><b>电商带货也要准备编导 Skill 吗？</b></summary>
+
+不需要。1.0.7 起，明确说出商品推广、好物分享、电商实测等意图时会自动使用内置电商编导；你上传的 Skill 优先，说「不要使用电商模式」即可关闭。详见 [电商带货编导](docs/commerce.md)。
+
+</details>
+
+<details>
+<summary><b>专业剪辑打不开或无法导出？</b></summary>
+
+确认已安装 Node.js 22+、FFmpeg，以及 Chrome 或 Edge。浏览器路径不标准时，把环境变量 `ZHENXUV_BROWSER` 设为浏览器可执行文件绝对路径。详见 [M17.6 专业剪辑](docs/M17.6.md)。
+
+</details>
+
+<details>
 <summary><b>可以商用吗？</b></summary>
 
 不可以。源码采用 PolyForm Noncommercial License 1.0.0，仅限非商业用途，严禁商用；商业使用需另行获得作者书面授权。
@@ -369,7 +407,7 @@ Flash 模式用原 `job` 调用 wait 查询或继续等待；教程流程用原 
 
 ## 许可
 
-本项目源码公开，采用 [PolyForm Noncommercial License 1.0.0](LICENSE)，**仅限非商业用途，严禁商用**。
+本项目自研源码公开，采用 [PolyForm Noncommercial License 1.0.0](LICENSE)，**仅限非商业用途，严禁商用**。第三方组件（如下表所列）按各自原许可证授权，其版权与许可声明均予以保留。
 
 个人学习、研究、试验、业余项目，以及非营利组织、教育机构、公共研究机构等非商业场景可使用；任何商业使用、商业分发或以此获利的行为，均需另行获得作者书面授权。该许可并非 OSI 批准的开源许可证。
 
@@ -380,6 +418,8 @@ Flash 模式用原 `job` 调用 wait 查询或继续等待；教程流程用原 
 | RVM MobileNetV3 ONNX | 内置人物抠像模型，来自 [RobustVideoMatting](https://github.com/PeterL1n/RobustVideoMatting)；分发或商用前请自行核对上游授权 |
 | hand_landmarker.task | 内置手部关键点模型（MediaPipe）；使用请遵循上游许可 |
 | pypinyin | 中文拼音处理，MIT 许可，见 [docs/pypinyin-LICENSE.txt](docs/pypinyin-LICENSE.txt) |
+| Kanvis Studio | 多轨时间轴部分函数与专业剪辑编辑器改造自 [Kanvis Studio](https://github.com/Kanvis-chen/kanvis-studio-3.0)，上游代码保留 [MIT 许可](docs/Kanvis-LICENSE.txt) 及 [第三方声明](docs/Kanvis-THIRD-PARTY.md)、[editor/NOTICE.txt](editor/NOTICE.txt)（含 OpenCut Classic MIT 声明及打包 npm 组件许可） |
+| 内置电商编导 | `skills/douyin-ai-commerce-skill.zip` 采用 [MIT 许可](skills/douyin-ai-commerce-skill-LICENSE.txt) |
 | 运行依赖 | FFmpeg、ffprobe、faster-whisper、PyAV、OpenCV、rapidocr-onnxruntime、MediaPipe、Pillow、NumPy 等，各自遵循上游许可证 |
 | 未包含 | FFmpeg、剪映客户端、语音识别权重、字体、用户素材与音乐，使用前请核实各自授权 |
 
@@ -389,7 +429,12 @@ Flash 模式用原 `job` 调用 wait 查询或继续等待；教程流程用原 
 | --- | --- |
 | [功能介绍](功能介绍.md) | 按任务选择入口、从素材到交付与 70 个 MCP 工具索引 |
 | [案例成片展示](docs/showcase/README.md) | 真实成片与封面的展示位、文件约定 |
-| [macOS](docs/macOS.md) | 帧序 1.0.6 双平台安装与验收（Windows / macOS） |
+| [macOS](docs/macOS.md) | 帧序 1.0.7 双平台安装与验收（Windows / macOS） |
+| [M17.5](docs/M17.5.md) | M17.5　多轨精剪和口播选镜 |
+| [M17.6](docs/M17.6.md) | 1.0.7　专业剪辑（可视化编辑器） |
+| [commerce](docs/commerce.md) | 电商带货编导（内置） |
+| [Kimi-Flash](docs/Kimi-Flash.md) | Kimi K3.2 Flash 本地剪辑配置 |
+| [Kanvis-THIRD-PARTY](docs/Kanvis-THIRD-PARTY.md) | 第三方声明（Kanvis Studio 及上游组件） |
 | [风格迁移](docs/风格迁移.md) | M03　用一条成片指导新素材 |
 | [叙事剪辑](docs/叙事剪辑.md) | M04　叙事剪辑 |
 | [证据复核](docs/证据复核.md) | M05　叙事剪辑的画面复核 |

@@ -18,7 +18,7 @@ FPS=30
 
 
 def prepare(env,a):
-    if set(a)-{'action','files','ratio','profile','skill_path','quality','draft','mute','auto_metrics','sparse','_fusion'}:
+    if set(a)-{'scene','user_request','action','files','ratio','profile','skill_path','quality','draft','mute','auto_metrics','sparse','_fusion'}:
         raise ValueError('prepare 仅接收素材、编导 Skill、可选参考档案和导出设置')
     reply=q.command(env,dict(a,_narrative=True,mute=a.get('mute',True)))
     plan=env.STORE._fast

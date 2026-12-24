@@ -398,7 +398,7 @@ def command(env,a):
 def install(env):
     S,B,I,N=env.S,env.B,env.I,env.N
     slot=env.obj(dict(role=S,tags=env.array_of(S),kind=env.enum(*c.KINDS),min=N,max=N,ids=env.array_of(S),fixed=B),['role'])
-    env.tool('campaign','Batch commercial edits with an activated user Skill. plan requires library, product, variant, count and ordered slots (role plus exact AND tags or kind). Only verified labeled ranges. Unique openers, max_overlap by shared source seconds. Optional slot ids whitelist. fixed=true locks a non-opening slot across versions, still subject to max_overlap and max_uses. run with job, limit (default 3), allow_partial only for accepted shortage. Repeat to resume. status reads the parent project batch. Each output is a review copy, no publishing or draft installation.',
+    env.tool('campaign','Batch commercial edits with an active Skill (built-in for commerce). plan requires library, product, variant, count and ordered slots (role plus exact AND tags or kind). Only verified labeled ranges. Unique openers, max_overlap by shared source seconds. Optional slot ids whitelist. fixed=true locks a non-opening slot across versions, still subject to max_overlap and max_uses. run with job, limit (default 3), allow_partial only for accepted shortage. Repeat to resume. status reads the parent project batch. Each output is a review copy, no publishing or draft installation.',
         dict(action=env.enum('plan','run','status'),library=S,job=S,product=S,variant=S,
              slots=env.array_of(slot),count=I,max_overlap=N,max_uses=I,min_quality=I,
              unique_people=B,min_seconds=N,max_seconds=N,unused=B,masked_only=B,

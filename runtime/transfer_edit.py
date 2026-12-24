@@ -153,7 +153,7 @@ def compose(e,cfg,indices=None,window=None):
    for i in indices:yield next(frames(cfg['takes'][take],start+i/30,1,vf,1080,1920))
  prev=[-1]*len(views);tiles=[None]*len(views)
  masks={}
- has_card=any(v.get('mode','card')=='card' for v in views)
+ has_card=e.get('_lift',False) or any(v.get('mode','card')=='card' for v in views)
  if has_card:
   shade=np.linspace(.86,.38,480,dtype='f')[:,None,None]
   gainmask=np.broadcast_to(np.linspace(0,1,256,dtype='f')[:,None,None],(256,1080,3)).copy()

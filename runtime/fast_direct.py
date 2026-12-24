@@ -74,8 +74,10 @@ def task(env,params,root,progress):
   pics=[root/'takes.jpg']+[root/f'{k}-{i}.jpg' for k,i in pages]
   if len(pics)>14:raise ValueError('请将此次录屏拆为两批以减少宿主上下文')
   excerpts=[(x['id'],x.get('heading',''),x['text'][:112]) for x in intro['excerpts'][:4]]
-  result=dict(lane='15',status='indexed',timings=dict(open=round(opened,3),index=data['seconds'],parallel=round(time.monotonic()-started,3)),project=p.key,skill=excerpts,gaps=data.get('gaps',[]),events={k:[dict(id=f'{k}.e{i}',**{a:b for a,b in e.items() if a not in ('context','removed')}) for i,e in enumerate(v.get('events',[])[:16],1)] for k,v in data['screens'].items()},action_check=data.get('action_check'),actions={k:v['actions'] for k,v in data['screens'].items() if v.get('actions')},speech={k:{x:v['speech'][x] for x in ('differences','restarts','echoes')} for k,v in data['takes'].items() if 'speech' in v},lines=lines,similar=dupes,pages=pages,seconds=data['seconds'],hits=sum(v['hit'] for v in data['stats'].values()),next='若 action_check 为 need_capture，核对是否需要补录，提示图不能代替操作。转换拖动由引擎自动匹配，无需指定该句 views。同稿一至两条用 speech_auto=true 和 order 自动复核重说、漏字并拼接。不要手工 trim，views 绑定原句。先核对图片。口播每条从1数，录屏编号按pages顺序。direct 传 job、skill_path、citations、rationale、approved=true、brief_json 字符串。order 是口播编号数组，fix 为句号到校对文字，views 每项为 [口播编号.句号,录屏编号.图号,观察,千分比xywh]。可选 trim={口播编号:[首句,末句]}，keep 为必留句号数组，phrases={口播编号:选段校对分行数组}。每条 views 可加第5项对象，until 同源末句，end 同录屏结束图号，tight=true 用于短动作，part=[0,1] 为句内占比，box 为取景内千分比框，gap=[左,右] 折叠中间空白，before 同录屏原图号作对比。无证据保留真人。卡片不会自动脱敏，避开隐私区域。')
+  result=dict(lane='15',status='indexed',timings=dict(open=round(opened,3),index=data['seconds'],parallel=round(time.monotonic()-started,3)),project=p.key,skill=excerpts,gaps=data.get('gaps',[]),events={k:[dict(id=f'{k}.e{i}',**{a:b for a,b in e.items() if a not in ('context','removed','labels','transfer')}) for i,e in enumerate(v.get('events',[])[:16],1)] for k,v in data['screens'].items()},action_check=data.get('action_check'),actions={k:v['actions'] for k,v in data['screens'].items() if v.get('actions')},speech={k:{x:v['speech'][x] for x in ('differences','restarts','echoes')} for k,v in data['takes'].items() if 'speech' in v},lines=lines,similar=dupes,pages=pages,seconds=data['seconds'],hits=sum(v['hit'] for v in data['stats'].values()),next='若 action_check 为 need_capture，核对是否需要补录，提示图不能代替操作。转换拖动由引擎自动匹配，无需指定该句 views。同稿一至两条用 speech_auto=true 和 order 自动复核重说、漏字并拼接。不要手工 trim，views 绑定原句。先核对图片。口播每条从1数，录屏编号按pages顺序。direct 传 job、skill_path、citations、rationale、approved=true、brief_json 字符串。order 是口播编号数组，fix 为句号到校对文字，views 每项为 [口播编号.句号,录屏编号.图号,观察,千分比xywh]。可选 trim={口播编号:[首句,末句]}，keep 为必留句号数组，phrases={口播编号:选段校对分行数组}。每条 views 可加第5项对象，until 同源末句，end 同录屏结束图号，tight=true 用于短动作，part=[0,1] 为句内占比，box 为取景内千分比框，gap=[左,右] 折叠中间空白，before 同录屏原图号作对比。无证据保留真人。卡片不会自动脱敏，避开隐私区域。')
   # Keep the same evidence, omit repeated ASR strings and irrelevant instructions.
+  import decisions175
+  result['decision']=decisions175.propose(result,data)
   if __import__('os').getenv('FRAME_TOOL_PROFILE')=='flash':
    for gap in result['gaps']:gap.pop('speech',None)
    if not groups['screens'] or all(v.get('history') for v in data['screens'].values()):
@@ -88,6 +90,7 @@ def task(env,params,root,progress):
   if params.get('history_unavailable'):
    result['capture']=dict(status='unavailable',reason='当前平台无捕风历史源，未搜索或录制')
    result['next']+=' 缺证据时保留真人或请用户提供录屏。'
+  result['next']+=' 核对 decision 后可用 brief 对象代替 brief_json，picks=[[候选ID,核实所见]]。' 
   result['timings']['wall']=round(time.monotonic()-started,3)
   return result,[f.read_bytes() for f in pics]
  return direct(env,params,root,progress)
@@ -145,7 +148,8 @@ def direct(env,params,root,progress):
  if links:
   audit=review163.invoke(root,'audit',links=links,files=groups['screens'])['results']
   book.store(root/'active163.json',dict(links=links))
- return dict(actions=qa.get('actions'),speech_review=plan.get('speech_review'),auto_review=inspection,corrections=[row for row in qa['decisions'] if row['issue']],semantic_review=audit,lane='15',status='review',project=p.key,file=str(dest),seconds=r['seconds'],frames=r['frames'],scheduler=r.get('scheduler'),render_check=round(r['render_check'],2),worker=round(time.monotonic()-start,2),report=str(root/'report.json'),next='局部返修用 patch，编号按 report 中各镜头 captions、views 分别顺序累加，从 1 开始。请检查审片图与原声。检查 auto_review 和 corrections，抽检不能替代最终语义和隐私复审。'),[(root/'check.jpg').read_bytes()]
+ import decisions175
+ return dict(decision_review=decisions175.report(plan,data),actions=qa.get('actions'),speech_review=plan.get('speech_review'),auto_review=inspection,corrections=[row for row in qa['decisions'] if row['issue']],semantic_review=audit,lane='15',status='review',project=p.key,file=str(dest),seconds=r['seconds'],frames=r['frames'],scheduler=r.get('scheduler'),render_check=round(r['render_check'],2),worker=round(time.monotonic()-start,2),report=str(root/'report.json'),next='局部返修用 patch，编号按 report 中各镜头 captions、views 分别顺序累加，从 1 开始。请检查审片图与原声。检查 auto_review 和 corrections，抽检不能替代最终语义和隐私复审。'),[(root/'check.jpg').read_bytes()]
 
 
 def patch(env,params,root,progress):

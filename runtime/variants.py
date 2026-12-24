@@ -23,8 +23,8 @@ def install(e):
 def read(path):return json.loads(path.read_text('utf8'))
 def norm(t):return re.sub(r'[^\w]','',t).lower()
 def prepare(p,a,root):
-    if not a.get('skill_path'):raise ValueError(access.LOCKED)
-    receipt=access.manage(p,dict(action='upload',skill_path=a['skill_path']))
+    receipt=(access.manage(p,dict(action='upload',skill_path=a['skill_path']))
+             if a.get('skill_path') else access.existing_commerce(p))
     host=a.get('speaker');visual=a.get('footage',[]);panels=a.get('screens',[])
     refs=[host,*visual,*panels]
     if len(visual)<2 or len(refs)>12 or not set(refs)<=p.pool.keys() or len(set(refs))!=len(refs):raise ValueError('需要一段主讲、至少两条不同实拍和可选操作录屏，合计最多十二条')

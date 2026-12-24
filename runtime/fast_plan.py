@@ -106,6 +106,20 @@ def decorate(data,brief,shots,chosen,idea):
   v=dict(span=[a,b],source=src,sample=[lo,hi],rect=crop,seen=seen,cut=idea('动作跟焦'))
   if event:
    v['sample']=event['sample']
+   if event.get('transfer') and rect==event.get('focus') and b-a>=1.25:
+    # Keep both genuine states readable in the lower third. Use only source frames
+    # around the action. Stop before the next independent screen change.
+    y0,y1,last,first=event['transfer']
+    begin,finish=event['sample']
+    finish=min([finish]+[ev['change']-.18 for ev in m['events'] if ev['change']>first])
+    H=min(crop[3],max(100,round(crop[2]*.365)))
+    if min(first-begin,finish-first)>=.42 and H<crop[3]*.7 and 0<first-last<=.8:
+     boundary=a+(b-a)*max(.4,min(.6,(first-begin)/(finish-begin)))
+     def band(center):
+      top=max(crop[1],min(crop[1]+crop[3]-H,round(center*m['h']-H/2)))
+      return [crop[0],top,crop[2],H]
+     views.append(dict(v,span=[a,boundary],sample=[begin,min(last+.23,first)],rect=band(y0)))
+     v.update(span=[boundary,b],sample=[first,finish],rect=band(y1))
    if v['sample'][1]-v['sample'][0]>3*(b-a):raise ValueError('动作过长，增加字幕覆盖范围')
   if 'end' in opts:
    other,_,end=frame(opts['end'])

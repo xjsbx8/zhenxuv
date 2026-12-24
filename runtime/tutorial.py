@@ -226,6 +226,9 @@ def build(p,job,a):
     for c,(begin,end) in zip(job['lines'],bounds):
         i=c['line'];item=mapped.get(i,{})
         text=' '.join(item.get('caption',c['caption']).split())
+        import decisions175
+        try:decisions175.wording(c['caption'],text,'第%d句'%i)
+        except ValueError as exc:problems.append(str(exc))
         old=screen_index.norm(c['caption'])
         new=screen_index.norm(text)
         threshold=.50 if item.get('heard_original')==c['caption'] and len(old)>=6 else .70
@@ -248,6 +251,8 @@ def build(p,job,a):
                 problems.append(f'第{i}句缺操作或结果证据')
             continue
         seen=' '.join(item.get('seen','').split())
+        try:decisions175.check_view(text,seen,'第%d句'%i)
+        except ValueError as exc:problems.append(str(exc))
         row=rows.get(win)
         if (not row or len(seen)<2 or UNUSABLE.search(seen) or
                 SUCCESS.search(text) and FAILURE.search(seen+' '+ ' '.join(row['labels']))):

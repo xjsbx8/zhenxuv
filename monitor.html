@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>zhenxuv 1.0.6</title>
+<title>zhenxuv 1.0.7</title>
 <style>
 :root {
   color-scheme: dark;
@@ -971,6 +971,11 @@ body.precision #fine{background:#1b332f;color:#9aebd1}
 #laneLabels b{font:10px var(--mono);color:#868692}
 #laneLabels small{display:block;height:21px}
 #laneSheet{position:relative;isolation:isolate;user-select:none}
+#editor13 #time13{width:92px;color:#adf3d8;font:12px var(--mono);text-align:center}
+#laneRule .cue175{position:absolute;top:11px;padding:0;width:11px;height:10px;min-width:0;transform:translateX(-50%);border:none;cursor:pointer;border-radius:0;background:#ffcb74;clip-path:polygon(0 0,100% 0,100% 49%,50% 100%,0 49%);z-index:6}
+#laneRule .cue175:hover{background:#fff}
+#snap175{position:absolute;inset:0 auto 0 0;z-index:7;pointer-events:none;border-left:1px dashed #ffcb74}
+#caption175{position:absolute;z-index:9;padding:3px 8px;font:13px var(--sans);border:1px solid #ffcb74;background:#241f18;color:#fff;border-radius:4px;outline:none}
 #laneRule{position:relative;cursor:crosshair;height:21px;touch-action:none}
 #laneRule span{position:absolute;border-left:1px solid #4b4b52;padding-left:5px;color:#a6a6b0;font:10px var(--mono);height:13px;white-space:nowrap}
 #laneHead{position:absolute;top:0;bottom:0;width:1px;background:#fff;pointer-events:none;z-index:5;box-shadow:0 0 3px #000}
@@ -1001,7 +1006,7 @@ body.precision #fine{background:#1b332f;color:#9aebd1}
 <header>
   <div class="brand">
     <svg width="15" height="15" viewBox="0 0 30 30" fill="currentColor"><path d="M3 3H27V8L12 21H27V27H3V22L18 9H3Z"/></svg>
-    zhenxuv <b>1.0.6</b>
+    zhenxuv <b>1.0.7</b>
   </div>
   <div class="divider"></div>
   <span id="name" class="cut"></span>
@@ -1125,7 +1130,10 @@ body.precision #fine{background:#1b332f;color:#9aebd1}
       <div class="divider"></div>
       <button id="split13">切开</button><button id="delete13">删除镜头</button>
       <button id="snap13" aria-pressed="true">吸附</button>
-      <strong id="time13">00:00:00</strong>
+      <input id="time13" type="text" value="00:00:00" aria-label="跳到时间或帧" title="输入 分:秒:帧、秒数或 90f，回车跳转">
+      <button id="prev175" title="上一个标记 [ " aria-label="上一个标记">‹</button>
+      <button id="mark175" title="在播放头添加或移除标记 (M)，只在当前工作台保留">打点</button>
+      <button id="next175" title="下一个标记 ] " aria-label="下一个标记">›</button>
       <div class="sp"></div>
       <label>缩放 <input id="zoom13" type="range" min="1" max="16" step=".5" value="1"></label>
       <button id="fit13">适配</button>
@@ -2134,7 +2142,7 @@ function buildPreviewDemo(ratio = '9:16') {
 
   const baseState = {
     key: 'studio-demo',
-    name: 'zhenxuv 1.0.6 产品演示',
+    name: 'zhenxuv 1.0.7 产品演示',
     client: 'zhenxuv',
     revision: 4,
     tick: -2,
@@ -2332,7 +2340,7 @@ const desk=(()=>{
   function hint(text,error=false){$('laneHint').textContent=text;$('laneHint').classList.toggle('bad',error)}
   function position(t){
     if(!open)return;
-    $('time13').textContent=clock(t);
+    if(document.activeElement!==tc)tc.value=timeLabel(Math.round(t*30));
     const head=$('laneHead');
     if(head)head.style.left=Math.min(100,t*3000/length)+'%';
   }
@@ -2430,25 +2438,150 @@ const desk=(()=>{
       const f=input('源入帧',Math.round(c.overlay_start*30));btn('换入点',()=>change({action:'slip',frame:f.valueAsNumber}));
     }
   }
-  function frame(e){return clamp(Math.round((e.clientX-sheet.getBoundingClientRect().left)*length/sheet.clientWidth),0,length)}
+  // Adapted from Kanvis Studio Timeline.tsx and ArtifactTimeline.tsx, MIT
+  // Copyright (c) 2026 Kanvis Studio Contributors. See docs/Kanvis-LICENSE.txt
+  function timelineSeekFrame(pointerRatio,durationFrames) {
+  return Math.round(Math.max(0, Math.min(1, pointerRatio)) * Math.max(0, durationFrames - 1));
+}
+  function collectSnapPoints(layers,currentFrame) {
+  const points = new Set();
+  points.add(0);
+  points.add(currentFrame);
+  for (const layer of layers) {
+    if (layer.deleted) continue;
+    points.add(layer.startFrame);
+    points.add(layer.startFrame + layer.durationFrames);
+  }
+  return Array.from(points).sort((a, b) => a - b);
+}
+  function findNearestSnap(frame,snapPoints,threshold) {
+  let nearest = null;
+  let minDelta = Infinity;
+  for (const point of snapPoints) {
+    const delta = Math.abs(point - frame);
+    if (delta <= threshold && delta < minDelta) {
+      nearest = point;
+      minDelta = delta;
+    }
+  }
+  return nearest;
+}
+  function parseTimecodeInput(input,fps) {
+  const raw = input.trim();
+  if (!raw) return null;
+  // 帧后缀：Nf / N fr / N frames
+  const frameMatch = raw.match(/^(\d+(?:\.\d+)?)\s*f(?:rames?)?$/i);
+  if (frameMatch) {
+    const f = Number(frameMatch[1]);
+    return Number.isFinite(f) ? Math.max(0, Math.round(f)) : null;
+  }
+  const parts = raw.split(":").map((part) => part.trim());
+  if (parts.length < 1 || parts.length > 4) return null;
+  if (parts.some((part) => part === "" || !/^\d+(?:\.\d+)?$/.test(part))) return null;
+  const nums = parts.map(Number);
+  let seconds;
+  if (nums.length === 1) {
+    seconds = nums[0] ?? 0;
+  } else if (nums.length === 2) {
+    seconds = (nums[0] ?? 0) * 60 + (nums[1] ?? 0);
+  } else if (nums.length === 3) {
+    // 分:秒:帧（与 m:ss:FF 显示对齐）
+    seconds = ((nums[0] ?? 0) * 60 + (nums[1] ?? 0)) + (nums[2] ?? 0) / fps;
+  } else {
+    // 时:分:秒:帧
+    seconds = (nums[0] ?? 0) * 3600 + (nums[1] ?? 0) * 60 + (nums[2] ?? 0) + (nums[3] ?? 0) / fps;
+  }
+  if (!Number.isFinite(seconds) || seconds < 0) return null;
+  return Math.max(0, Math.round(seconds * fps));
+}
+  const tc=$('time13');
+  const timeLabel=f=>[Math.floor(f/1800),Math.floor(f/30)%60,f%30].map(n=>String(n).padStart(2,'0')).join(':');
+  let marks=[], markerKey='',dragging=false;
+  function jump(f){
+    pausePlayback();seek(clamp(f,0,length-1)/30);
+    const x=desired*30*sheet.clientWidth/length;
+    if(x<scroll.scrollLeft+10||x>scroll.scrollLeft+scroll.clientWidth-10)scroll.scrollLeft=x-scroll.clientWidth/2;
+  }
+  tc.onfocus=()=>{pausePlayback();tc.select()};
+  tc.onblur=()=>position(desired);
+  tc.onkeydown=e=>{
+    if(e.isComposing)return;
+    if(e.key==='Escape')tc.blur();
+    if(e.key!=='Enter')return;
+    e.preventDefault();
+    const f=parseTimecodeInput(tc.value,30);
+    if(f==null||f>=length){hint('请输入片内时间或帧号，例如 2.5 或 75f',true);tc.select();return}
+    tc.blur();jump(f);hint('跳至 '+timeLabel(f));
+  };
+  function editCaption(piece,i){
+    if(busy||dialog.open||dragging)return;
+    pausePlayback();select(i,'caption');
+    const text=seq[i].caption||'', id=seq[i].id,rev=stamp;
+    if($('caption175'))return;
+    const editor=el('input',sheet);editor.id='caption175';editor.value=text;editor.maxLength=180;
+    editor.setAttribute('aria-label','就地编辑字幕');
+    const w=Math.min(Math.max(250,piece.offsetWidth),scroll.clientWidth-8);
+    editor.style.cssText='width:'+w+'px;top:'+piece.parentElement.offsetTop+'px;left:'+clamp(piece.offsetLeft,scroll.scrollLeft+3,scroll.scrollLeft+scroll.clientWidth-w-4)+'px;height:'+piece.offsetHeight+'px';
+    editor.onkeydown=e=>{
+      if(e.isComposing||!['Enter','Escape'].includes(e.key))return;
+      e.preventDefault();e.stopPropagation();
+      const value=editor.value;editor.onblur=null;editor.remove();
+      if(e.key==='Enter'&&value!==text&&rev===stamp)propose({changes:[{id,action:'text',text:value}]});
+    };
+    editor.onblur=()=>queueMicrotask(()=>editor.remove());
+    editor.focus({preventScroll:true});editor.select();hint('回车查看修改，Esc 取消');
+  }
+  function toggleMark(){
+    if(dragging)return;
+    const f=clamp(Math.round(desired*30),0,length-1),found=marks.includes(f);
+    marks=found?marks.filter(x=>x!==f):[...marks,f].sort((a,b)=>a-b);
+    hint((found?'移除标记  ':'添加标记  ')+timeLabel(f));paint();
+  }
+  $('mark175').onclick=toggleMark;
+  $('prev175').onclick=()=>jump(marks.filter(x=>x<Math.round(desired*30)).at(-1)??marks.at(-1)??0);
+  $('next175').onclick=()=>jump(marks.find(x=>x>Math.round(desired*30))??marks[0]??0);
+  scroll.addEventListener('wheel',e=>{
+    if(!open||(!e.ctrlKey&&!e.metaKey)||!e.deltaY)return;
+    e.preventDefault();if(dragging||$('caption175'))return;
+    const pos=e.clientX-scroll.getBoundingClientRect().left,ratio=(scroll.scrollLeft+pos)/sheet.clientWidth;
+    const zoom=$('zoom13');
+    zoom.value=clamp(+zoom.value-Math.sign(e.deltaY)*.5,1,+zoom.max);
+    paint();scroll.scrollLeft=ratio*sheet.clientWidth-pos;
+  },{passive:false});
+  function frame(e){return timelineSeekFrame((e.clientX-sheet.getBoundingClientRect().left)/sheet.clientWidth,length+1)}
   function select(i,k){
     selected=i;lane=k;
     for(const piece of sheet.querySelectorAll('.piece'))piece.classList.toggle('selected',piece.dataset.lane===lane&&+piece.dataset.idx===i);
     fields();
   }
   function dragClip(e,i,k,piece,empty){
-    if(e.button!==0||busy)return;
+    if(e.button!==0||busy||dragging)return;
+    const headAtStart=Math.round(desired*30);
     e.preventDefault();pausePlayback();select(i,k);seek(frame(e)/30);
     hint(k==='main'?'拖边裁切，拖动中间调整顺序':'拖动调整区间，镜内帧从 0 开始，出帧不包含在内');
     if(empty)return;
     const [s,end]=bounds[i],n=end-s,[lo,hi,offset=0]=range(i,k),edge=e.target.dataset.edge;
     const x=e.clientX,scale=sheet.clientWidth/length;
-    const snaps=[0,n,Math.round(desired*30)-s,...['screen','voice','caption'].flatMap(v=>range(i,v).slice(0,2))];
-    const snap=f=>($('snap13').getAttribute('aria-pressed')==='true'?snaps.find(v=>Math.abs(f-v)*scale<=5):undefined)??f;
+    const layers=[{startFrame:0,durationFrames:n},...marks.map(f=>({startFrame:f-s,durationFrames:0}))];
+    for(const other of sheet.querySelectorAll('.piece:not(.empty)')){
+      if(other===piece||+other.dataset.idx!==i)continue;
+      const [a,b]=range(i,other.dataset.lane);layers.push({startFrame:a,durationFrames:b-a});
+    }
+    const snaps=collectSnapPoints(layers,headAtStart-s).filter(f=>f>=0&&f<=n);
+    const guide=el('div',sheet);guide.id='snap175';guide.hidden=true;
+    let snapped=null;
+    function snap(f,width=0){
+      const a=findNearestSnap(f,snaps,6/scale),b=width?findNearestSnap(f+width,snaps,6/scale):null;
+      if(b!=null&&b>=width&&(a==null||a+width>n||Math.abs(b-f-width)<Math.abs(a-f))){snapped=b;return b-width}
+      snapped=a;return a??f;
+    }
+    dragging=true;
     piece.setPointerCapture(e.pointerId);
     let cmd=null;
     piece.onpointermove=ev=>{
-      const dx=ev.clientX-x;if(Math.abs(dx)<3){cmd=null;place(piece,s+lo,s+hi);return}
+      guide.hidden=true;snapped=null;
+      const align=ev.altKey||$('snap13').getAttribute('aria-pressed')!=='true'?(v=>v):snap;
+      const dx=ev.clientX-x;if(Math.abs(dx)<3){cmd=null;piece.style.transform='';place(piece,s+lo,s+hi);return}
       const d=Math.round(dx/scale);
       if(!edge&&k==='main'){
         const dest=bounds.findIndex(([a,b])=>frame(ev)>=a&&frame(ev)<b);
@@ -2458,20 +2591,22 @@ const desk=(()=>{
       }
       let a=lo,b=hi,o=offset;
       if(edge==='left'){
-        a=clamp(snap(lo+d),k==='voice'?Math.max(0,lo-offset):0,hi-1);
+        a=clamp(align(lo+d),k==='voice'?Math.max(0,lo-offset):0,hi-1);
         if(k==='voice')o+=a-lo;
       }else if(edge==='right'){
-        b=clamp(snap(hi+d),lo+1,k==='voice'?Math.min(n,lo+n-offset):n);
+        b=clamp(align(hi+d),lo+1,k==='voice'?Math.min(n,lo+n-offset):n);
       }else{
-        a=clamp(snap(lo+d),0,n-(hi-lo));b=a+hi-lo;
+        a=clamp(align(lo+d,hi-lo),0,n-(hi-lo));b=a+hi-lo;
       }
+      if(snapped===a||snapped===b){guide.hidden=false;guide.style.left=100*(s+snapped)/length+'%'}
       place(piece,s+a,s+b);
       cmd=a===lo&&b===hi?null:opFor(k,a,b,o);
       hint(titles[k]+'  '+a+' → '+b+' 帧  ·  '+((b-a)/30).toFixed(2)+' s');
     };
     function endDrag(cancel){
       piece.onpointermove=piece.onpointerup=piece.onpointercancel=piece.onlostpointercapture=null;
-      paint();if(!cancel&&cmd)change(cmd);
+      dragging=false;guide.remove();
+      if(cancel||cmd){paint();if(!cancel&&cmd)change(cmd)}
     }
     piece.onpointerup=()=>endDrag(false);
     piece.onpointercancel=piece.onlostpointercapture=()=>endDrag(true);
@@ -2486,6 +2621,15 @@ const desk=(()=>{
     let step=[1,2,5,10,15,30,60,150,300,600,900,1800,3600,9000,18000,36000].find(n=>n*sheet.clientWidth/length>75)||72000;
     for(let t=0;t<length;t+=step){
       const tick=el('span',rule,clock(t/30));tick.style.left=t*100/length+'%';
+    }
+    $('prev175').disabled=$('next175').disabled=!marks.length;
+    $('mark175').textContent=marks.length?'打点 · '+marks.length:'打点';
+    for(const f of marks){
+      const dot=el('button',rule,null,'cue175');
+      dot.style.left='clamp(6px,'+(100*f/length)+'%,calc(100% - 6px))';
+      dot.title='跳至 '+timeLabel(f)+' · Alt 点击移除';
+      dot.onpointerdown=e=>e.stopPropagation();
+      dot.onclick=e=>{jump(f);if(e.altKey)toggleMark()};
     }
     rule.onpointerdown=e=>{pausePlayback();rule.setPointerCapture(e.pointerId);seek(frame(e)/30)};
     rule.onpointermove=e=>{if(rule.hasPointerCapture(e.pointerId))seek(frame(e)/30)};
@@ -2515,6 +2659,10 @@ const desk=(()=>{
         const label=k==='main'?c.id+'  '+(layoutNames[c.layout]||c.layout):k==='caption'?c.caption||'＋ 添加字幕':k==='screen'?c.overlay+'  '+(assets[c.overlay]?.name||'录屏'):c.volume?'原声  '+Math.round(c.volume*100)+'%':'静音';
         el('span',piece,label);piece.title=label+' · '+lo+'–'+hi+' 帧';
         if(!empty)el('i',piece).dataset.edge='right';
+        if(k==='caption'){
+          piece.title+=' · 双击改字';
+          piece.ondblclick=e=>{if(!e.target.dataset.edge)editCaption(piece,i)};
+        }
         piece.onpointerdown=e=>dragClip(e,i,k,piece,empty);
       });
     }
@@ -2537,6 +2685,8 @@ const desk=(()=>{
       if(state.phase==='error')hint('生成失败，请查看工程动态',true);
       else if(current.video&&state.phase==='ready')hint('预览已更新');
     }
+    const nextKey=JSON.stringify([current.key,bounds,seq.map(c=>[c.id,c.source,c.start,c.end])]);
+    if(markerKey!==nextKey){marks=[];markerKey=nextKey}
     if(stamp!==current.key+':'+current.revision){
       if(dialog.open)dialog.close();
       stamp=current.key+':'+current.revision;paint();
@@ -2546,7 +2696,11 @@ const desk=(()=>{
   new ResizeObserver(()=>{if(open)paint()}).observe(scroll);
   document.addEventListener('keydown',e=>{
     if(!open||dialog.open||e.target.closest('input,textarea')||busy)return;
-    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();$(e.shiftKey?'again13':'back13').click()}
+    if(e.isComposing||dragging)return;
+    if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&['KeyM','BracketLeft','BracketRight'].includes(e.code)){
+      e.preventDefault();e.stopImmediatePropagation();
+      if(!e.repeat)$({KeyM:'mark175',BracketLeft:'prev175',BracketRight:'next175'}[e.code]).click();
+    }else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();$(e.shiftKey?'again13':'back13').click()}
     else if(['ArrowLeft','ArrowRight'].includes(e.key)&&!e.altKey&&!e.ctrlKey&&!e.metaKey){
       e.preventDefault();e.stopImmediatePropagation();pausePlayback();
       seek((Math.round(desired*30)+(e.key==='ArrowLeft'?-1:1))/30);

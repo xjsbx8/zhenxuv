@@ -87,6 +87,7 @@ def prepare(env,p,a,receipt,start):
     if not state.get('choice'):
         info['activate']='finish 同时传 citations 和 rationale 激活本次 Skill'
         if receipt:info['skill']=[dict(id=x['id'],text=x['text'][:260]) for x in receipt['excerpts']]
+    if state.get('origin')==access.commerce.SOURCE:info['commerce']=access.commerce.recommend(state)
     response=rr.reply(info,images)
     p._fast['ready']=time.monotonic()
     return response
@@ -213,17 +214,20 @@ def command(env,a):
     receipt=None
     if 'files' in a:
         if not 1<=len(a['files'])<=12:raise ValueError('快剪一次接收 1–12 个短片')
-        if op=='prepare' and not a.get('skill_path'):raise ValueError('请先提供用户上传的编导 Skill')
+        if op=='prepare' and not a.get('skill_path') and not access.commerce.select(a):raise ValueError('请先提供用户上传的编导 Skill')
         paths=[str(lm.media(x)) for x in a['files']]
         if len(set(paths))!=len(paths):raise ValueError('文件路径重复')
         opts=dict(files=paths,ratio=a.get('ratio','9:16'),brief=True,show=False,fresh=True,name='短片快剪')
         if a.get('skill_path'):opts['upload_skill_path']=a['skill_path']
+        if op=='prepare':opts.update({k:a[k] for k in ('scene','user_request') if k in a})
         receipt=env.execute('frame_open',opts).get('skill_upload')
     elif a.get('skill_path') or a.get('ratio'):raise ValueError('复用工程时请用 frame_skill 上传，保留原比例')
     p=env.STORE
     if not p or not p.pool or p.seq:raise ValueError('需要素材和空时间轴，或传 files 新建工程')
     if len(p.pool)>12 or any(not m['w'] or not .25<=m['duration']<=60 for m in p.pool.values()) or sum(m['duration'] for m in p.pool.values())>180:
         raise ValueError('请使用常规流程。快剪最多 12 条，每条 0.25–60 秒，总时长不超过 180 秒')
+    if op=='prepare' and 'files' not in a and ('scene' in a or 'user_request' in a):
+        access.auto(p,a)
     if op=='prepare':return prepare(env,p,a,receipt,start)
     items=[dict(id=k,source=k,start=0,end=m['duration']) for k,m in p.pool.items()]
     return deliver(env,p,a,items,start,dict(open_s=round(time.monotonic()-start,3)))

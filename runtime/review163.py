@@ -140,7 +140,7 @@ def audit(root,report,links,files):
             a=frames(files[old['source']],old['sample'],old['rect'])
             b=frames(files[v['source']],v['sample'],v['rect'])
             w,h=v['rect'][2:]
-            k=min(954/w,348/h);w,h=round(w*k),round(h*k)
+            k=min(954/w,(494 if v.get('action166') else 348)/h);w,h=round(w*k),round(h*k)
             x,y=(1080-w)//2,1342-h
             scores=[]
             cap.set(cv.CAP_PROP_POS_FRAMES,l)
