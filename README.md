@@ -153,7 +153,7 @@ flowchart TD
 | 可视化多轨精剪 / 专业编辑器 | 支持（基于 Kanvis Studio 改造） |
 | MCP 工具 | 70 个（标准首屏 27 个，Flash 首屏 11 个） |
 | 平台 | Windows / macOS（Beta） |
-| 使用许可 | PolyForm Noncommercial 1.0.0（仅限非商业用途，严禁商用） |
+| 使用许可 | Apache-2.0（开源，允许商业使用与分发） |
 
 ## 🚀 快速开始
 
@@ -414,7 +414,7 @@ Flash 模式用原 `job` 调用 wait 查询或继续等待；教程流程用原 
 <details>
 <summary><b>可以商用吗？</b></summary>
 
-不可以。源码采用 PolyForm Noncommercial License 1.0.0，仅限非商业用途，严禁商用；商业使用需另行获得作者书面授权。
+可以。项目自研代码采用 Apache License 2.0，允许商业使用、修改与再分发；再分发时需保留版权与许可证声明、注明修改内容，并同时遵守所含第三方组件（MIT / Apache-2.0 等）的许可要求。
 
 </details>
 
@@ -427,13 +427,19 @@ Flash 模式用原 `job` 调用 wait 查询或继续等待；教程流程用原 
 
 ## 许可
 
-本项目自研源码公开，采用 [PolyForm Noncommercial License 1.0.0](LICENSE)，**仅限非商业用途，严禁商用**。第三方组件（如下表所列）按各自原许可证授权，其版权与许可声明均予以保留。
+本项目自研代码统一采用 [Apache License 2.0](LICENSE)（OSI 批准的开源许可证），**允许商业使用、修改与再分发**。
 
-个人学习、研究、试验、业余项目，以及非营利组织、教育机构、公共研究机构等非商业场景可使用；任何商业使用、商业分发或以此获利的行为，均需另行获得作者书面授权。该许可并非 OSI 批准的开源许可证。
+主要条款：
+
+- 商业使用、复制、修改、分发源代码或二进制形式均需遵守 Apache-2.0 条款。
+- 分发时须向接收方提供本许可证副本，保留原有的版权、专利、商标与归属声明，并对修改过的文件注明修改。
+- Apache-2.0 包含专利授权，但不授予使用项目商标（商标、Logo 等）的权利；软件按「现状」提供，不附带担保。
 
 **第三方组件与模型**
 
-| 组件 | 说明 |
+仓库内第三方组件的许可证文本与版权声明均完整保留（位于 `docs/`、`skills/`、`editor/` 对应文件）。其中 MIT 与 Apache-2.0 均允许商业使用，与 Apache-2.0 项目一起分发兼容；分发或商用时请一并保留下列第三方组件各自的许可证与版权声明：
+
+| 组件 | 说明与许可 |
 | --- | --- |
 | RVM MobileNetV3 ONNX | 内置人物抠像模型，来自 [RobustVideoMatting](https://github.com/PeterL1n/RobustVideoMatting)；分发或商用前请自行核对上游授权 |
 | MediaPipe 模型（`hand_landmarker.task`、`face_landmarker.task`、`interactive_segmentation.task`） | 内置手部、面部/视线与交互式分割模型，据 [docs/M18.md](docs/M18.md) 许可清单为 Apache-2.0；分发前仍建议核对上游模型卡片 |
