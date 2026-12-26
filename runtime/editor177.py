@@ -114,9 +114,12 @@ def command(env,a):
             return compare(d)
         if not (d/'seed.json').exists():
             result=flash.read_result(source)
-            if result.get('lane')!='15' or result.get('status')!='review':raise ValueError('需要已完成的 Flash direct 或 patch 任务')
-            run=sp.run([live_media.ai_python(),'-B',__file__,'build',source,d],capture_output=True)
-            if run.returncode:raise ValueError(run.stderr.decode('utf8','replace')[-900:])
+            if result.get('m18_mode') and result.get('editor') and (Path(result['editor'])/'seed.json').exists():
+                if Path(result['editor']).resolve()!=d.resolve():shutil.copytree(result['editor'],d)
+            else:
+                if result.get('lane')!='15' or result.get('status')!='review':raise ValueError('需要已完成的 Flash direct、patch 或 m18_perform 任务')
+                run=sp.run([live_media.ai_python(),'-B',__file__,'build',source,d],capture_output=True)
+                if run.returncode:raise ValueError(run.stderr.decode('utf8','replace')[-900:])
         url=launch(d)
         if a.get('show') is True:webbrowser.open(url)
         return dict(url=url,**compare(d))

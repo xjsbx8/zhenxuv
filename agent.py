@@ -1,4 +1,4 @@
-"""zhenxuv 1.0.7 — a stdio MCP editor with an optional interactive monitor."""
+"""zhenxuv 1.0.8 — a stdio MCP editor with an optional interactive monitor."""
 import sys,os,threading,time,secrets,base64,webbrowser,copy,json,contextlib,traceback
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from pathlib import Path
@@ -564,10 +564,10 @@ def execute(tool,a):
         a=dict(a)
         routing={k:a.pop(k) for k in ('scene','user_request') if k in a}
         template=None
-        if op in ('scan','prepare') and not a.get('skill_path'):
+        if op in ('scan','prepare','m18_observe') and not a.get('skill_path'):
             template=commerce.select(routing)
             if template:a['skill_path']=str(commerce.BUNDLE)
-        if op in ('direct','patch','finish','revise','resume'):
+        if op in ('direct','patch','finish','revise','resume','m18_preview','m18_perform'):
             previous=PROJECTS/'Flash'/flash.clean_id(a.get('job',''))
             req=render_book.read(previous/'request.json')
             if not req or not render_book.valid(previous/'request.json'):
@@ -1472,7 +1472,7 @@ def serve():
                 ins+=' '+commerce.GUIDE
                 if kimi_flash.enabled and not full_mode:ins=kimi_flash.GUIDE
                 ins+=' '+flash.decisions175.GUIDE
-                result={'protocolVersion':v if v in ['2025-11-25','2025-06-18','2025-03-26','2024-11-05'] else '2025-06-18','serverInfo':{'name':'zhenxuv','version':'1.0.7'},'capabilities':{'tools':{'listChanged':True}},'instructions':ins}
+                result={'protocolVersion':v if v in ['2025-11-25','2025-06-18','2025-03-26','2024-11-05'] else '2025-06-18','serverInfo':{'name':'zhenxuv','version':'1.0.8'},'capabilities':{'tools':{'listChanged':True}},'instructions':ins}
             elif method=='tools/list':result={'tools':visible_tools()}
             elif method=='ping':result={}
             elif method=='tools/call':
@@ -1492,6 +1492,10 @@ def serve():
         except Exception as exc:body={'error':{'code':-32601 if isinstance(exc,NotImplementedError) else -32602,'message':str(exc)}}
         send({'jsonrpc':'2.0','id':msg.get('id') if isinstance(msg,dict) else None,**body})
 if __name__=='__main__':
+    # Initialise the M18 native array extension before the Windows stdin reader starts.
+    if sys.platform=='win32' and (Path(__file__).parent/'runtime'/'flash18.py').exists():
+        try: import numpy
+        except ImportError: pass
     CHANNEL=sys.stdout
     sys.stdout=sys.stderr
     try:serve()

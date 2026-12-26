@@ -4,7 +4,7 @@
 
 从一堆原始素材，到一条完整的作品，只需要一次对话。
 
-`v1.0.7` · `Windows` · `macOS Beta` · `MCP` · `Local-first`
+`v1.0.8` · `Windows` · `macOS Beta` · `MCP` · `Local-first`
 
 [快速开始](#-快速开始) · [下载最新版本](https://github.com/xjsbx8/zhenxuv/releases/latest) · [功能介绍](功能介绍.md) · [使用示例](#-像跟剪辑师沟通一样) · [更新日志](https://github.com/xjsbx8/zhenxuv/releases)
 
@@ -29,6 +29,10 @@ AI Agent 负责理解你的创作意图，帧序负责执行剪辑。
 
 > 参考我发你的这条优秀作品，学习它的剪辑节奏、构图和情绪表达，用我的素材重新创作一条。
 
+学习一条教学参考片来剪自己的口播也可以（1.0.8 新增）：
+
+> 参考这条教学片的剪辑思路，先看完我拍的所有素材。讲到操作时用实拍示范，保留人物反应和现场原声，不加音效。先检查关键画面，最后只导出一版。
+
 做电商带货也可以一句话开始（内置电商编导自动启用，无需另备 Skill）：
 
 > 给上班族剪一条保温杯带货短片，开头先看有没有漏水。
@@ -42,6 +46,7 @@ AI Agent 负责理解你的创作意图，帧序负责执行剪辑。
 | 案例 | 看点 | 案例文档 |
 | --- | --- | --- |
 | 真人口播精剪 | 去除重复、卡词、停顿，智能运镜 | [真人口播精剪与人物抠像](docs/真人口播精剪与人物抠像.md) · [M15.4](docs/M15.4.md) · [M15.5](docs/M15.5.md) |
+| 参考片 × 真人口播（1.0.8） | 借鉴教学思路、手势同步运镜与分层合成 | [M18](docs/M18.md) · [M18.7](docs/M18.7.md) |
 | AI 工具教学 | 口播与录屏语义同步 | [M11.9 操作教程与真人表演编导](docs/M11.9.md) · [M16.5](docs/M16.5.md) |
 | 电商好物分享 | 内置电商编导、商品展示、情绪节奏、视觉包装 | [内置电商编导](docs/commerce.md) · [M12.8](docs/M12.8.md) · [创意编导](docs/创意编导.md) |
 | 旅行与生活记录 | 音乐节拍、人物与景色、歌词联动 | [M13.1 旅行实拍](docs/M13.1.md) · [M13.4](docs/M13.4.md) · [M13.7](docs/M13.7.md) |
@@ -70,7 +75,9 @@ AI Agent 负责理解你的创作意图，帧序负责执行剪辑。
 - 为什么这个画面适合加入描边和文字？
 - 怎样将这些创作手法迁移到新的素材？
 
-支持通过自定义编导 Skill 沉淀个人风格和团队创作规范。参考片学习仍在持续优化；参考片中的产品、文案与观点不会自动变成当前素材的事实。
+支持通过自定义编导 Skill 沉淀个人风格和团队创作规范。1.0.8 新增教学参考片「五态剥离」，区分讲师全屏、讲师画中画、后期标注覆盖与重播慢放，避免把教学辅助说明误学成成片风格；并可将拆解出的手法沉淀为可检索技法卡。
+
+参考片学习仍在持续优化；参考片中的产品、文案与观点不会自动变成当前素材的事实。1.0.8 教学参考片流程目前在 Windows 上用同一位博主的多条实拍验证，跨博主迁移、不同宿主整片效果和 macOS 实机表现仍需验证。
 
 ### 03 · 自主编导与智能剪辑
 
@@ -82,6 +89,7 @@ AI Agent 负责理解你的创作意图，帧序负责执行剪辑。
 - 多图层合成与画中画
 - 人物抠像、描边与空间运镜
 - 字幕排版与视觉包装（默认单行静态字幕，不做逐字动画）
+- **1.0.8 真人口播创作流**（`frame_flash` 的 `m18_observe` → `m18_preview` → `m18_perform`）：按词时与手势变化安排运镜，根据人脸、手和商品位置做负空间排版；RVM 抠像与 10 层 Z 轴人物/背景分层；8 大类 32 项可组合语义动作与跨段节奏编排。自动编排默认不加音效，缺可靠动作证据时保留原镜头。
 
 ### 04 · 声音与音乐
 
@@ -104,6 +112,7 @@ AI Agent 负责理解你的创作意图，帧序负责执行剪辑。
 - MP4 成片
 - SRT 字幕
 - 剪映可编辑草稿
+- 分层视觉工程（输出到专业剪辑编辑器，含独立图层与分轨音轨；部分视觉效果已预合成）
 - 多比例输出：9:16 / 16:9 / 1:1 / 3:4
 - 批量混剪与多版本生产（每批 1–30 版）
 
@@ -257,6 +266,7 @@ zsh Run.sh config
 | 电商好物与试用 | 内置电商编导、达人电商短片、情绪节奏、视觉包装 | [内置电商编导](docs/commerce.md) · [M12.8](docs/M12.8.md) · [M14.3](docs/M14.3.md) · [创意编导](docs/创意编导.md) |
 | 旅行与生活记录 | 实拍、多图层、创意文字、音乐卡点 | [M13.1](docs/M13.1.md) · [M13.2](docs/M13.2.md) · [M13.4](docs/M13.4.md) · [M13.7](docs/M13.7.md) |
 | 参考片学习 | 逐段分析参考片、风格与手法迁移 | [M12.1](docs/M12.1.md) · [M12.2](docs/M12.2.md) · [M14.1](docs/M14.1.md) |
+| 教学参考片 × 真人口播 | 五态剥离、手势同步运镜、人物/背景分层与分层工程导出（1.0.8） | [M18](docs/M18.md) · [M18.7](docs/M18.7.md) |
 | 商业批量混剪 | 同款多开头 1–30 版、批量体检与统一音量 | [商业化批量混剪](docs/商业化批量混剪.md) · [批量复核](docs/批量复核.md) |
 | 修图对比演示 | 教学示范显影、画布往返与成片核验 | [M12.5](docs/M12.5.md) · [M12.6](docs/M12.6.md) |
 | 原创 IP 角色 | 小熊情景表演、口型与动作衔接 | [M11.3-IP](docs/M11.3-IP.md) · [M11.4](docs/M11.4.md) |
@@ -277,11 +287,12 @@ zsh Run.sh config
 - **工具数量**：共 70 个 MCP 工具（含 `frame_flow` 多步调度与 `frame_dedup` 按需去重），分为 `standard`、`direction`、`audio`、`style`、`privacy`、`transcript`、`motion`、`intelligence`、`catalog`、`demos` 分组；标准首屏 27 个，Flash 首屏 11 个，`kimi-flash` 首屏 5 个，`full` 全量 70 个（包内功能介绍索引表列出其余 68 个）。
 - **按需展开**：`frame_tools(action="expand", group="audio")` 展开分组，`group="all"` 展开全部，`frame_tools(action="help", query="口播录屏")` 返回文字帮助。
 - **工作流**：普通与 Flash 模式均可通过 `frame_flow` 查询、预检和执行多步任务。
-- **参考文档**：[功能介绍 · MCP 工具索引](功能介绍.md#mcp-工具索引) · [M11.7 Flash 接入](docs/M11.7.md) · [M15.4 真人口播与录屏](docs/M15.4.md) · [M16.1 统一任务调度](docs/M16.1.md) · [M17.5 多轨精剪与选镜](docs/M17.5.md) · [M17.6 专业剪辑](docs/M17.6.md) · [双平台安装与自检](docs/macOS.md)
+- **M18 创作流**：不新增工具数量，通过 `frame_flash` 的 `m18_observe`（提交口播与参考片）→ `m18_preview`（提交选句与语义动作，核对预审画面）→ `m18_perform`（确认后出审片 MP4 与分层工程）执行。
+- **参考文档**：[功能介绍 · MCP 工具索引](功能介绍.md#mcp-工具索引) · [M11.7 Flash 接入](docs/M11.7.md) · [M15.4 真人口播与录屏](docs/M15.4.md) · [M16.1 统一任务调度](docs/M16.1.md) · [M17.5 多轨精剪与选镜](docs/M17.5.md) · [M17.6 专业剪辑](docs/M17.6.md) · [M18 场景合成](docs/M18.md) · [M18.7 口播创作](docs/M18.7.md) · [双平台安装与自检](docs/macOS.md)
 
 ## 性能测试
 
-> 以下为 1.0.6 验收时的单次实测记录，并非统一硬件跑分，不能代表所有素材和设备的耗时。
+> 以下为 1.0.6 验收时的单次实测记录，并非统一硬件跑分，不能代表所有素材和设备的耗时；1.0.7、1.0.8 未附新增同口径端到端计时。
 
 测试输入：9 条手机原片、3 条原始录屏与 1 条重新布局片段；本地 Python + stdio MCP Flash 工具集；未启动豆包模型与剪映客户端，也没有同机串行对照，因此不提供「加速倍数」。
 
@@ -309,6 +320,8 @@ zsh Run.sh config
 
 ## 平台兼容性
 
+1.0.8 的 M18 教学参考片口播流程本轮在 Windows 上用同一位博主的多条实拍验证；跨博主迁移、不同宿主的整片效果和 macOS 实机表现仍需验证。
+
 | 平台 | 状态 | 说明 |
 | --- | --- | --- |
 | Windows x64 | ✅ 已本机验证 | 使用 `.cmd` 脚本；GUI 合成依赖 GDI、系统 OCR、D3D11VA；Python 3.11 / 3.12 |
@@ -321,7 +334,7 @@ zsh Run.sh config
 - [ ] macOS 实机验收与 Intel Mac 构建验证
 - [ ] Kimi K3.2 Flash 客户端实机与端到端验收
 - [ ] 豆包工作 DeepSeek V4.1 Flash 实机整片计时
-- [ ] 参考片学习与风格迁移持续优化
+- [ ] 参考片学习与风格迁移持续优化（含 M18 跨博主迁移、不同宿主整片验证）
 - [ ] 继续完善人声与配乐处理（声音生成与克隆由宿主能力提供）
 - [ ] 更多 MCP 客户端接入体验与开发文档
 - [ ] 补充真实案例成片与上手教程
@@ -378,6 +391,13 @@ Flash 模式用原 `job` 调用 wait 查询或继续等待；教程流程用原 
 </details>
 
 <details>
+<summary><b>怎么用教学参考片剪我的真人口播？</b></summary>
+
+在对话里提供你的口播素材、教学参考片和你的编导 Skill（电商场景可用内置电商编导），说「参考这条教学片的剪辑思路剪我的素材」。Agent 会通过 `frame_flash` 依次执行 `m18_observe`、`m18_preview`、`m18_perform`：先核对预审画面与原声，确认后再出 MP4 和分层工程。自动编排默认不加音效。详见 [M18.7](docs/M18.7.md)。
+
+</details>
+
+<details>
 <summary><b>电商带货也要准备编导 Skill 吗？</b></summary>
 
 不需要。1.0.7 起，明确说出商品推广、好物分享、电商实测等意图时会自动使用内置电商编导；你上传的 Skill 优先，说「不要使用电商模式」即可关闭。详见 [电商带货编导](docs/commerce.md)。
@@ -416,7 +436,8 @@ Flash 模式用原 `job` 调用 wait 查询或继续等待；教程流程用原 
 | 组件 | 说明 |
 | --- | --- |
 | RVM MobileNetV3 ONNX | 内置人物抠像模型，来自 [RobustVideoMatting](https://github.com/PeterL1n/RobustVideoMatting)；分发或商用前请自行核对上游授权 |
-| hand_landmarker.task | 内置手部关键点模型（MediaPipe）；使用请遵循上游许可 |
+| MediaPipe 模型（`hand_landmarker.task`、`face_landmarker.task`、`interactive_segmentation.task`） | 内置手部、面部/视线与交互式分割模型，据 [docs/M18.md](docs/M18.md) 许可清单为 Apache-2.0；分发前仍建议核对上游模型卡片 |
+| `efficientdet_lite0.tflite` / RapidOCR / UForm3 | 通用实物检测（EfficientDet-Lite0）与文字核验组件，据 [docs/M18.md](docs/M18.md) 为 Apache-2.0 |
 | pypinyin | 中文拼音处理，MIT 许可，见 [docs/pypinyin-LICENSE.txt](docs/pypinyin-LICENSE.txt) |
 | Kanvis Studio | 多轨时间轴部分函数与专业剪辑编辑器改造自 [Kanvis Studio](https://github.com/Kanvis-chen/kanvis-studio-3.0)，上游代码保留 [MIT 许可](docs/Kanvis-LICENSE.txt) 及 [第三方声明](docs/Kanvis-THIRD-PARTY.md)、[editor/NOTICE.txt](editor/NOTICE.txt)（含 OpenCut Classic MIT 声明及打包 npm 组件许可） |
 | 内置电商编导 | `skills/douyin-ai-commerce-skill.zip` 采用 [MIT 许可](skills/douyin-ai-commerce-skill-LICENSE.txt) |
@@ -429,7 +450,9 @@ Flash 模式用原 `job` 调用 wait 查询或继续等待；教程流程用原 
 | --- | --- |
 | [功能介绍](功能介绍.md) | 按任务选择入口、从素材到交付与 70 个 MCP 工具索引 |
 | [案例成片展示](docs/showcase/README.md) | 真实成片与封面的展示位、文件约定 |
-| [macOS](docs/macOS.md) | 帧序 1.0.7 双平台安装与验收（Windows / macOS） |
+| [macOS](docs/macOS.md) | 帧序 1.0.8 双平台安装与验收（Windows / macOS） |
+| [M18](docs/M18.md) | M18.1–M18.2　场景化多图层合成与参考片逆向创作 |
+| [M18.7](docs/M18.7.md) | M18.4–M18.7　真人口播创作流程与字段 |
 | [M17.5](docs/M17.5.md) | M17.5　多轨精剪和口播选镜 |
 | [M17.6](docs/M17.6.md) | 1.0.7　专业剪辑（可视化编辑器） |
 | [commerce](docs/commerce.md) | 电商带货编导（内置） |

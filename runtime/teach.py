@@ -219,6 +219,9 @@ if __name__=='__main__':
     elif cfg['op']=='observe':
         import studio
         save(out/'index.json',studio.observe(cfg,out))
+    elif cfg['op']=='preview':
+        import studio
+        save(out/'preview.json',studio.preview(cfg,out))
     elif cfg['op']=='perform':
         import studio
         save(out/'report.json',studio.perform(cfg,out))

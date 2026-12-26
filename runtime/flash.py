@@ -16,8 +16,9 @@ def install(e):
     S,arr=e.S,e.array_of
     match=e.obj(dict(line=e.I,window=S,seen=S,before=S,after=S,subject=S,purpose=e.enum('action','context','detail','result'),
                      caption=S,heard_original=S),['line'])
-    e.tool('flash','专业剪辑用 editor + 成片 job，用户要求打开时 show=true，editor_diff 读取手工变更。'+decisions175.GUIDE+GUIDE+' 自定义编导返修和续接都要原附件。重测传 fresh=true。scan、direct、wait 默认最多等 24 秒。',dict(
-        brief={'type':'object','description':'直接提交分镜对象，和 brief_json 二选一。order 为口播ID数组，picks 为候选ID和事实对数组，views 为精细画面。'},correction_job=S,brief_json=S,patch_json=S,approved=e.B,music_path=S,auto_history=e.B,history_root=S,capture_window=S,capture_seconds=e.I,capture_rect=arr(e.I),show=e.B,action=e.enum('editor','editor_diff','history','record','scan','direct','patch','prepare','wait','finish','revise','status','resume'),job=S,speakers=arr(S),screens=arr(S),
+    m18_shot=e.obj(dict(take=S,first=e.I,last=e.I,demo=e.I,reason=e.I,seen=S,why=S,captions=arr(S),actions=arr(S),keyword=S,sub_keyword=S,anchor=S,intent=S,evidence_take=S,auto_direct=e.B,easing=S,outline_style=e.enum('solid','glow','dashed'),layers_json=S,focus=e.enum('still','action','isolate','compose')),['take','first','last','demo','reason','seen','why','captions'])
+    e.tool('flash','M18.7 自动跟手和分层。只交 intent、anchor、keyword 时自动编排，demonstrate 可用 evidence_take 关联同组无口播实拍，自动选择画面入点。reaction 保留原景，不加音效。M18 场景化多图层创作流：m18_observe(传 speakers、reference、电商 user_request 或 skill_path) → m18_preview(传 job、shots 语义动作组合，免手算坐标生成局部关键帧与遮挡审美校验) → m18_perform(传 job、shots、approved=true 唯一正式渲染并生成 1.0.8 多图层独立工程)。专业剪辑用 editor + 成片 job，用户要求打开时 show=true，editor_diff 读取手工变更。'+decisions175.GUIDE+GUIDE+' 自定义编导返修和续接都要原附件。重测传 fresh=true。scan、direct、wait 默认最多等 24 秒。',dict(
+        shots=arr(m18_shot),remember=e.B,brief={'type':'object','description':'直接提交分镜对象，和 brief_json 二选一。order 为口播ID数组，picks 为候选ID和事实对数组，views 为精细画面。'},correction_job=S,brief_json=S,patch_json=S,approved=e.B,music_path=S,auto_history=e.B,history_root=S,capture_window=S,capture_seconds=e.I,capture_rect=arr(e.I),show=e.B,action=e.enum('m18_observe','m18_preview','m18_perform','editor','editor_diff','history','record','scan','direct','patch','prepare','wait','finish','revise','status','resume'),job=S,speakers=arr(S),screens=arr(S),
         skill_path=S,reference=S,actor_mode=e.enum('auto','off'),quality=e.enum('final','preview'),
         matches=arr(match),citations=arr(S),rationale=S,preserve_opening=e.B,drop_lines=arr(e.I),
         style=taste.schema(e,taste.TUTORIAL),wait_seconds=e.I,fresh=e.B),['action'])
@@ -92,9 +93,9 @@ def wait(root,seconds):
     if d['status']!='ready':return d
     payload=read_result(root)
     if payload.get('taste',{}).get('profile',taste.owner())!=taste.owner():raise ValueError('任务来自另一个偏好配置')
-    if payload.get('lane')=='15':
+    if payload.get('lane') in ('15','18'):
         import tutorial
-        if payload.get('file') and not book.valid(root/'口播精剪.mp4'):raise ValueError('成片校验失败')
+        if payload.get('lane')=='15' and payload.get('file') and not book.valid(root/'口播精剪.mp4'):raise ValueError('成片校验失败')
         pictures=[]
         for i in range(payload.pop('pictures')):
             f=root/(str(i)+'.jpg')
@@ -124,6 +125,9 @@ def request(env,a,root):
     if not a.get('skill_path'):raise ValueError('请附用户上传并授权的编导 Skill 原文件')
     skill=Path(a['skill_path'])
     if not skill.is_absolute() or str(skill).startswith('\\\\') or not skill.is_file():raise ValueError('需要本机 Skill 文件')
+    if op in ('m18_observe','m18_preview','m18_perform'):
+        import flash18
+        return flash18.validate_request(env,a,root)
     if op=='scan':
         if not a.get('speakers'):raise ValueError('需要口播素材')
         paths=[env.media(x) for x in a['speakers']+a.get('screens',[])]
@@ -224,7 +228,7 @@ def command(env,a,template=None):
     base=env.PROJECTS/'Flash'
     base.mkdir(exist_ok=True)
     op=a['action']
-    seconds=max(0,min(24,a.get('wait_seconds',24 if op in ('scan','direct','wait') else 18)))
+    seconds=max(0,min(24,a.get('wait_seconds',24 if op in ('scan','direct','wait','m18_observe','m18_preview','m18_perform') else 18)))
     if op=='history':
         import history168
         return history168.request(base,a)
@@ -257,7 +261,7 @@ def command(env,a,template=None):
             if req['skill']!=commerce.DIGEST:raise ValueError('内置电商包校验失败')
             req['commerce']=template
         if op=='prepare':req['taste']=taste.snapshot(taste.TUTORIAL)
-        ident=book.key(req)[:32] if not (a.get('fresh') and op in ('prepare','scan')) else secrets.token_hex(16)
+        ident=book.key(req)[:32] if not (a.get('fresh') and op in ('prepare','scan','m18_observe')) else secrets.token_hex(16)
         root=base/ident
     root.mkdir(exist_ok=True)
     with lock(root/'submit.lock') as acquired:
@@ -335,6 +339,16 @@ def worker(root,options):
         if commerce.worker_template and (req['skill']!=commerce.DIGEST or options['skill_path']!=str(commerce.BUNDLE)):
             raise ValueError('电商任务和内置文件不匹配')
         params=dict(req['params'],skill_path=options['skill_path'])
+        if params['action'] in ('m18_observe','m18_preview','m18_perform'):
+            import flash18
+            data,pictures=flash18.execute(env,params,root,progress)
+            annotate(data)
+            for i,image in enumerate(pictures):
+                dest=root/(str(i)+'.jpg')
+                dest.write_bytes(image);book.seal(dest)
+            book.store(root/'result.json',dict(data,pictures=len(pictures)))
+            write(root/'state.json',dict(info,status='ready',project=data['project'],end=time.time(),stage='完成'))
+            return
         if params['action'] in ('scan','direct','patch'):
             import fast_direct
             data,pictures=fast_direct.task(env,params,root,progress)
