@@ -153,7 +153,7 @@ flowchart TD
 | 可视化多轨精剪 / 专业编辑器 | 支持（基于 Kanvis Studio 改造） |
 | MCP 工具 | 70 个（标准首屏 27 个，Flash 首屏 11 个） |
 | 平台 | Windows / macOS（Beta） |
-| 使用许可 | Apache-2.0（开源，允许商业使用与分发） |
+| 使用许可 | GPL-3.0（开源，允许商业使用；分发软件需按 GPL-3.0 提供源码） |
 
 ## 🚀 快速开始
 
@@ -414,7 +414,7 @@ Flash 模式用原 `job` 调用 wait 查询或继续等待；教程流程用原 
 <details>
 <summary><b>可以商用吗？</b></summary>
 
-可以。项目自研代码采用 Apache License 2.0，允许商业使用、修改与再分发；再分发时需保留版权与许可证声明、注明修改内容，并同时遵守所含第三方组件（MIT / Apache-2.0 等）的许可要求。
+可以。项目自研代码采用 GPL-3.0，允许商业使用、修改与再分发，**仅交付剪辑成片（如 MP4）或提供云端服务、不分发软件副本时，不触发开源义务**。但如果你把帧序软件本身（源码、安装包或编译后的程序）分发给别人，接收方有权按 GPL-3.0 继续使用、修改和再分发，你需向其提供对应的完整源码并保留许可证与第三方版权声明。详见下方「许可」。
 
 </details>
 
@@ -427,28 +427,29 @@ Flash 模式用原 `job` 调用 wait 查询或继续等待；教程流程用原 
 
 ## 许可
 
-本项目自研代码统一采用 [Apache License 2.0](LICENSE)（OSI 批准的开源许可证），**允许商业使用、修改与再分发**。
+本项目自研代码及项目整体发行许可统一采用 [GNU General Public License v3.0（GPL-3.0）](LICENSE)（OSI 批准的开源许可证），**允许商业使用**。
 
 主要条款：
 
-- 商业使用、复制、修改、分发源代码或二进制形式均需遵守 Apache-2.0 条款。
-- 分发时须向接收方提供本许可证副本，保留原有的版权、专利、商标与归属声明，并对修改过的文件注明修改。
-- Apache-2.0 包含专利授权，但不授予使用项目商标（商标、Logo 等）的权利；软件按「现状」提供，不附带担保。
+- **允许商用，分发软件需开源**：你可以自由使用、修改、集成和销售软件。若向他人分发帧序的软件副本（源码、安装包或编译后的可执行程序），须按 GPL-3.0 授权整体，向接收方提供对应的完整源码、附许可证副本并保留版权声明，接收方同样有权修改和再分发。
+- **成片与网络服务不受源码约束**：用帧序剪辑输出的 MP4 等作品归素材与创作者所有，不适用 GPL-3.0；仅通过云端服务提供剪辑能力、不对外分发软件副本时，不触发源码提供义务。
+- **修改与再分发**：修改过的文件需保留并注明修改，不得向接收方强加与 GPL-3.0 冲突的限制条款；软件按「现状」提供，不附带担保。
 
 **第三方组件与模型**
 
-仓库内第三方组件的许可证文本与版权声明均完整保留（位于 `docs/`、`skills/`、`editor/` 对应文件）。其中 MIT 与 Apache-2.0 均允许商业使用，与 Apache-2.0 项目一起分发兼容；分发或商用时请一并保留下列第三方组件各自的许可证与版权声明：
+下列第三方组件与模型均能与 GPL-3.0 兼容共存。仓库内原有的第三方许可证文本与版权声明完整保留（位于 `docs/`、`skills/`、`editor/` 对应文件），分发时请一并保留；MIT、BSD、ISC 等宽松许可组件保持其原有许可声明：
 
 | 组件 | 说明与许可 |
 | --- | --- |
-| RVM MobileNetV3 ONNX | 内置人物抠像模型，来自 [RobustVideoMatting](https://github.com/PeterL1n/RobustVideoMatting)；分发或商用前请自行核对上游授权 |
-| MediaPipe 模型（`hand_landmarker.task`、`face_landmarker.task`、`interactive_segmentation.task`） | 内置手部、面部/视线与交互式分割模型，据 [docs/M18.md](docs/M18.md) 许可清单为 Apache-2.0；分发前仍建议核对上游模型卡片 |
-| `efficientdet_lite0.tflite` / RapidOCR / UForm3 | 通用实物检测（EfficientDet-Lite0）与文字核验组件，据 [docs/M18.md](docs/M18.md) 为 Apache-2.0 |
+| RVM MobileNetV3 ONNX | 内置人物抠像模型，来自 [RobustVideoMatting](https://github.com/PeterL1n/RobustVideoMatting)，上游代码与预训练权重为 **GPL-3.0**，与本项目 GPL-3.0 许可一致、兼容 |
+| MediaPipe 模型（`hand_landmarker.task`、`face_landmarker.task`、`interactive_segmentation.task`） | 内置手部、面部/视线与交互式分割模型，据 [docs/M18.md](docs/M18.md) 许可清单为 Apache-2.0（与 GPL-3.0 兼容）；商用前建议核对上游模型卡片 |
+| `efficientdet_lite0.tflite` / RapidOCR / UForm3 | 通用实物检测与文字核验组件，上游为 Apache-2.0（与 GPL-3.0 兼容） |
 | pypinyin | 中文拼音处理，MIT 许可，见 [docs/pypinyin-LICENSE.txt](docs/pypinyin-LICENSE.txt) |
-| Kanvis Studio | 多轨时间轴部分函数与专业剪辑编辑器改造自 [Kanvis Studio](https://github.com/Kanvis-chen/kanvis-studio-3.0)，上游代码保留 [MIT 许可](docs/Kanvis-LICENSE.txt) 及 [第三方声明](docs/Kanvis-THIRD-PARTY.md)、[editor/NOTICE.txt](editor/NOTICE.txt)（含 OpenCut Classic MIT 声明及打包 npm 组件许可） |
+| Kanvis Studio、OpenCut Classic、adu-motion-video | 多轨时间轴部分函数与专业剪辑编辑器改造自 [Kanvis Studio](https://github.com/Kanvis-chen/kanvis-studio-3.0)，上游代码及外部动效包为 MIT，保留 [MIT 许可](docs/Kanvis-LICENSE.txt) 与 [第三方声明](docs/Kanvis-THIRD-PARTY.md) |
+| 前端打包依赖（`editor/`） | 见 [editor/NOTICE.txt](editor/NOTICE.txt)：含 MIT、Apache-2.0、ISC（如 `lucide-react`）、BSD-2-Clause、BSD-3-Clause 等宽松许可组件；MCP 包处于 MIT 向 Apache-2.0 过渡混合期，其文档贡献声明为 CC-BY-4.0（保留署名与原声明文本） |
 | 内置电商编导 | `skills/douyin-ai-commerce-skill.zip` 采用 [MIT 许可](skills/douyin-ai-commerce-skill-LICENSE.txt) |
-| 运行依赖 | FFmpeg、ffprobe、faster-whisper、PyAV、OpenCV、rapidocr-onnxruntime、MediaPipe、Pillow、NumPy 等，各自遵循上游许可证 |
-| 未包含 | FFmpeg、剪映客户端、语音识别权重、字体、用户素材与音乐，使用前请核实各自授权 |
+| Python 运行依赖（pip 安装） | `faster-whisper`、CTranslate2、ONNXRuntime 为 MIT；`pyJianYingDraft`、RapidOCR、MediaPipe 与 OpenCV 代码为 Apache-2.0；PyAV、NumPy 为 BSD-3-Clause；Pillow 为 MIT-CMU；matplotlib 为 PSF 类许可，均与 GPL-3.0 兼容并遵循各自上游条款 |
+| 未随包分发的外部软件与资源 | FFmpeg / ffprobe（LGPL-2.1+，开启 `--enable-gpl` 的构建则含 GPL，请用户自行安装且勿分发 `--enable-nonfree` 构建）、剪映客户端（专有商业软件，仅生成互操作草稿）、推荐字体（通常 SIL OFL-1.1）、用户素材与音乐（权利归原作者），使用前请核实各自授权 |
 
 ## 文档索引
 
