@@ -1,4 +1,4 @@
-"""M18.1 True Multi-Layer Editable 1.0.8 Visual Project Exporter (Hyperframes / Kanvis Schema v1).
+"""M18.1 True Multi-Layer Editable 1.1.1 Visual Project Exporter (Hyperframes / Kanvis Schema v1).
 
 Generates genuine Z-ordered editable layers per shot instead of flattening everything into actor-N.mp4:
 - L01: Environment Background video track (`sXX-bg.mp4`, with editable blur/brightness effects)
@@ -122,13 +122,34 @@ class Project:
         self._layered_mode = has_depth
 
         # L09: Spoken Subtitles (independent editable text layers)
-        for a, b, text in e['lines']:
+        if e.get('layout19'):
+            from layout19 import captions,FAMILY
+            for i,j,bitmap,s in captions(e):
+                if j<=i:continue
+                self.current.append((i,j,bitmap,s['cy'],s['cx']))
+                cid=f'line-{len(self.caps)+1:02d}'
+                if s.get('runs207'):
+                    from layout19 import face
+                    xpos=s['cx']-s['box'][2]/2
+                    for part,sz,wt in s['runs207']:
+                        width=round(face(sz,wt).getlength(part))
+                        color=s['accent207'] if part==s['emphasis207'] else s['color']
+                        self.caps.append(self._make_layer(f'line-{len(self.caps)+1:02d}','L09 口播字幕 · '+part,'text',at+i,j-i,
+                            x=xpos-6,y=s['cy']+.37*(s['size']-sz)-.71*sz,w=width+12,h=1.42*sz,text=part,
+                            textStyle=dict(fontFamily=FAMILY,fontSize=sz,fontWeight=wt,color=color,textAlign='center')))
+                        xpos+=width+10
+                    continue
+                self.caps.append(self._make_layer(cid,'L09 口播字幕 · '+s['text'],'text',at+i,j-i,
+                    x=s['cx']-min(468,s['cx']-32,1048-s['cx']),y=s['cy']-48,w=2*min(468,s['cx']-32,1048-s['cx']),h=96,text=s['text'],
+                    **(dict(backgroundOpacity=.45) if s.get('smoke11') else {}),
+                    textStyle=dict(**(dict(backgroundColor='#15191E') if s.get('smoke11') else {}),fontFamily=FAMILY,fontSize=s['size'],fontWeight=s['weight'],color=s['color'],textAlign='center')))
+        for a, b, text in ([] if e.get('layout19') else e['lines']):
             i = max(0, round(a * 30) - e['start'])
             j = min(n, round(b * 30) - e['start'])
             if j <= i:
                 continue
             size = min(60, 920 // max(1, len(text)))
-            self.current.append((i, j, label(text, self.font, size, '#fffdf9', 3)))
+            self.current.append((i, j, label(text, self.font, size, '#fffdf9', 3),1420,540))
             cid = f'line-{len(self.caps) + 1:02d}'
             self.caps.append(self._make_layer(
                 cid,
@@ -213,7 +234,7 @@ class Project:
             self._register_asset(vid_id, f'{sid} · 画面主轨 ({e["take"]})', 'video', f'media/{vid_id}.mp4', 'video/mp4', n)
             self.z_layers.append(self._make_layer(
                 vid_id,
-                f'{sid} · {e["take"]} · {e["lines"][0][2][:18]}',
+                f'{sid} · {e["take"]} · {(e["lines"][0][2][:18] if e["lines"] else "现场原景")}',
                 'video',
                 at,
                 n,
@@ -243,7 +264,8 @@ class Project:
         la = max(0, min(shot_n - 1, round(float(l['a']) * 30)))
         lb = max(la + 1, min(shot_n, round(float(l['b']) * 30)))
         ks = l.get('keys') or [[0.0, l.get('x', 0.5), l.get('y', 0.5), 1.0, 0.0, 1.0]]
-        _, nx, ny, nz, rot, op = ks[-1]
+        _, nx, ny, nz, rot, op = max(ks, key=lambda row: (float(row[5]), float(row[3])))
+        op = max(0.85, float(op)) if any(float(r[5]) > 0.5 for r in ks) else float(op)
         sz = max(24, round(int(l.get('size', 90)) * float(nz)))
         txt = l['text']
         tw = min(W - 40, max(140, round(len(txt) * sz * 1.12 + sz * 1.4)))
@@ -256,6 +278,13 @@ class Project:
             'textAlign': 'center',
             'fontWeight': 800,
         }
+        style['fontFamily']='Noto Sans SC'
+        if l.get('style')=='editorial19':
+            style['fontWeight']=l['weight']
+            if l.get('serif11'):style['fontFamily']='Noto Serif SC'
+            _,_,w,h=l['design_box']
+            tw,th=w+32,h+32
+            px,py=round(nx*W-tw/2),round(ny*H-th/2)
         extra = {
             'text': txt,
             'textStyle': style,
@@ -276,7 +305,8 @@ class Project:
         la = max(0, min(shot_n - 1, round(float(l['a']) * 30)))
         lb = max(la + 1, min(shot_n, round(float(l['b']) * 30)))
         ks = l.get('keys') or [[0.0, 0.5, 0.5, 1.0, 0.0, 1.0]]
-        _, nx, ny, nz, rot, op = ks[-1]
+        _, nx, ny, nz, rot, op = max(ks, key=lambda row: (float(row[5]), float(row[3])))
+        op = max(0.85, float(op)) if any(float(r[5]) > 0.5 for r in ks) else float(op)
         ih, iw = bgra.shape[:2]
         dw = max(64, min(W, round(iw * float(nz))))
         dh = max(64, min(H, round(ih * float(nz))))
@@ -310,7 +340,7 @@ class Project:
                 self._fg_proc.stdin.write(person_bgra.tobytes())
         else:
             if self._bg_proc:
-                self._bg_proc.stdin.write(bg_bgr.tobytes())
+                self._bg_proc.stdin.write(memoryview(np.ascontiguousarray(bg_bgr)))
 
     def close_shot(self) -> None:
         for proc, label_name in ((self._bg_proc, '背景层'), (self._fg_proc, '人物透明层')):
@@ -322,9 +352,9 @@ class Project:
         self._fg_proc = None
 
     def draw(self, im: np.ndarray, i: int) -> None:
-        for a, b, tile_im in self.current:
+        for a, b, tile_im, cy, cx in self.current:
             if a <= i < b:
-                paste(im, tile_im, 540, 1420)
+                paste(im, tile_im, cx, cy)
                 break
 
     def finish(self, n: int, events: list[dict]) -> None:

@@ -19,8 +19,8 @@ def parse(e: dict) -> list[dict]:
         layers = json.loads(raw) if isinstance(raw, str) else list(raw)
     else:
         layers = list(e.get('layers', []))
-    if not isinstance(layers, list) or len(layers) > 18:
-        raise ValueError('图层数量超出上限 (18)')
+    if not isinstance(layers, list) or len(layers) > 28:
+        raise ValueError('图层数量超出上限 (28)')
     for l in layers:
         if l.get('op') not in VALID_OPS:
             raise ValueError('未知图层类型: ' + str(l.get('op')))
@@ -68,10 +68,15 @@ def tile(txt: str, font: str, size: int, color: str, pill: bool = False, behind:
         shadow = Image.new('RGBA', (w, h), (0, 0, 0, 0))
         sd = ImageDraw.Draw(shadow)
         sd.text((w // 2, h // 2 + max(4, size // 26)), txt, font=f, anchor='mm', fill='#0D0C12B8', stroke_width=stroke + 4, stroke_fill='#0D0C12B8')
-        shadow = shadow.filter(ImageFilter.GaussianBlur(radius=max(3, size // 28)))
+        shadow = shadow.filter(ImageFilter.GaussianBlur(radius=max(3, size // 26)))
         im = Image.alpha_composite(im, shadow)
         d = ImageDraw.Draw(im)
-        d.text((w // 2, h // 2), txt, font=f, anchor='mm', fill=color, stroke_width=stroke, stroke_fill=color)
+        if behind:
+            d.text((w // 2, h // 2), txt, font=f, anchor='mm', fill=color, stroke_width=stroke, stroke_fill=color)
+        else:
+            # Crisp dark editorial ink contour (matches reference "小贵" / "身体乳" legibility on bright packaging & skin)
+            ink_w = max(3, size // 17)
+            d.text((w // 2, h // 2), txt, font=f, anchor='mm', fill=color, stroke_width=ink_w, stroke_fill='#18141AE6')
     return np.asarray(im)[:, :, [2, 1, 0, 3]].copy()
 
 
@@ -84,7 +89,14 @@ def editorial_tile(l, font):
     h=round(size*1.75)
     im=Image.new('RGBA',(w,h))
     d=ImageDraw.Draw(im)
-    if l['style']=='tag':
+    if l['style'] in ('figure','inkline'):
+        number=l['style']=='figure'
+        ink=l['color']
+        d.text((w//2+2,h//2+1),txt,font=f,anchor='mm',fill='#241F22B0',stroke_width=6,stroke_fill='#241F22B0')
+        d.text((w//2,h//2-5),txt,font=f,anchor='mm',fill=ink if number else '#FFFFF9',stroke_width=2,stroke_fill=ink if number else '#FFFFF9')
+        if not number:
+            d.polygon([(w*.29,h*.84),(w*.63,h*.77),(w-22,h*.78),(w*.62,h*.82)],fill=ink)
+    elif l['style']=='tag':
         d.rounded_rectangle((8,6,w-8,h-6),radius=19,fill='#F9F1DF',outline='#332522',width=3)
         d.text((w//2,h//2-3),txt,font=f,anchor='mm',fill='#32201D',stroke_width=1)
     else:
@@ -93,7 +105,19 @@ def editorial_tile(l, font):
     return np.asarray(im)[:,:,[2,1,0,3]].copy()
 
 
-def place(im: np.ndarray, patch: np.ndarray, x: float, y: float, z: float, angle: float, k: float) -> None:
+def place(
+    im: np.ndarray,
+    patch: np.ndarray,
+    x: float,
+    y: float,
+    z: float,
+    angle: float,
+    k: float,
+    wipe_in: dict | None = None,
+    wipe_out: dict | None = None,
+    rel_t: float = 0.0,
+    span: float = 1.0,
+) -> None:
     if k <= 0.001:
         return
     h, w = patch.shape[:2]
@@ -109,6 +133,29 @@ def place(im: np.ndarray, patch: np.ndarray, x: float, y: float, z: float, angle
     m[:, 2] -= [left - a, top - b]
     v = cv.warpAffine(patch, m, (int(right - left), int(bot - top)), flags=cv.INTER_LINEAR, borderMode=cv.BORDER_CONSTANT, borderValue=(0, 0, 0, 0))
     alpha = np.clip(v[:, :, 3].astype(np.float32) * (float(k) / 255.0), 0.0, 1.0)
+
+    # Directional gesture wipe-in (brand ribbon sweep) & palm-sweep wipe-out ("手掌扫过文字消失")
+    vw = alpha.shape[1]
+    if vw >= 4 and (wipe_in or wipe_out):
+        u = np.linspace(0.0, 1.0, vw, dtype=np.float32)
+        if wipe_in:
+            dur_in = max(0.06, float(wipe_in.get('duration', 0.20)))
+            if rel_t < dur_in:
+                prog = max(0.0, min(1.0, rel_t / dur_in))
+                fth = max(0.05, float(wipe_in.get('feather', 0.12)))
+                coord = u if wipe_in.get('direction', 'left_to_right') == 'left_to_right' else (1.0 - u)
+                mask_x = np.clip((prog * (1.0 + fth) - coord) / fth, 0.0, 1.0)
+                alpha *= mask_x[None, :]
+        if wipe_out:
+            st_rel = float(wipe_out.get('start_rel', max(0.0, span - 0.24)))
+            if rel_t >= st_rel:
+                prog = max(0.0, min(1.0, (rel_t - st_rel) / max(0.06, span - st_rel)))
+                fth = max(0.05, float(wipe_out.get('feather', 0.10)))
+                # Palm sweeping left_to_right erases left side (u=0) first and sweeps toward right (u=1)
+                coord = u if wipe_out.get('direction', 'left_to_right') == 'left_to_right' else (1.0 - u)
+                mask_x = np.clip((coord - prog * (1.0 + fth) + fth) / fth, 0.0, 1.0)
+                alpha *= mask_x[None, :]
+
     dst = im[top:bot, left:right]
     cv.blendLinear(dst, np.ascontiguousarray(v[:, :, :3]), 1.0 - alpha, alpha, dst)
 
@@ -236,12 +283,36 @@ def _render_contour(im: np.ndarray, mask: np.ndarray, amt: float, style: str = '
     return border
 
 
-def _detect_hand_foreground_mask(bgr: np.ndarray, person_mask: np.ndarray) -> np.ndarray:
-    """Estimate L07 foreground hand skin region inside RVM silhouette for occluded_interleave."""
+def _detect_hand_foreground_mask(
+    bgr: np.ndarray,
+    person_mask: np.ndarray,
+    t_rel: float = 0.0,
+    tracking_rows: list[dict] | None = None,
+) -> np.ndarray:
+    """Build L07 foreground hand mask from 21-point MediaPipe hand hull + RVM silhouette (with skin fallback)."""
+    if tracking_rows:
+        near = min(tracking_rows, key=lambda r: abs(float(r['t']) - t_rel))
+        if abs(float(near['t']) - t_rel) <= 0.16 and near.get('hands'):
+            poly_mask = np.zeros((H, W), dtype=np.uint8)
+            for hd in near['hands']:
+                lms = hd.get('landmarks')
+                if lms and len(lms) >= 21:
+                    pts = np.array([[round(p[0] * W), round(p[1] * H)] for p in lms], dtype=np.int32)
+                    hull = cv.convexHull(pts)
+                    cv.fillConvexPoly(poly_mask, hull, 255)
+                    # Thicken finger capsules so fingertips cleanly occlude interleaved typography
+                    for a_i, b_i in ((0, 5), (5, 8), (0, 9), (9, 12), (0, 13), (13, 16), (0, 17), (17, 20), (1, 4)):
+                        cv.line(poly_mask, tuple(pts[a_i]), tuple(pts[b_i]), 255, 28, cv.LINE_AA)
+                else:
+                    bx, by, bw, bh = hd['box']
+                    cv.rectangle(poly_mask, (round(bx * W), round(by * H)), (round((bx + bw) * W), round((by + bh) * H)), 255, -1)
+            fg_hand = (poly_mask.astype(np.float32) / 255.0) * np.clip((person_mask - 0.25) / 0.55, 0.0, 1.0)
+            if fg_hand.mean() >= 0.0015:
+                return cv.GaussianBlur(fg_hand, (11, 11), 2.4)
+
     ycrcb = cv.cvtColor(bgr, cv.COLOR_BGR2YCrCb)
     skin = ((ycrcb[:, :, 1] >= 135) & (ycrcb[:, :, 1] <= 177) & (ycrcb[:, :, 2] >= 84) & (ycrcb[:, :, 2] <= 135)).astype(np.float32)
     hand_zone = np.zeros_like(skin)
-    # Below upper face zone or lateral gesture columns
     hand_zone[round(H * 0.44):, :] = 1.0
     hand_zone[:, :round(W * 0.24)] = 1.0
     hand_zone[:, round(W * 0.76):] = 1.0
@@ -267,7 +338,11 @@ def scene(e: dict, font: str, cfg: dict, plane_sink=None):
     exported_crops = {}
     for j, l in enumerate(layers):
         if l['op'] == 'type':
-            tiles[j] = editorial_tile(l,font) if l.get('style') in ('note','tag') else tile(l['text'], font, int(l.get('size', 90)), l.get('color', '#FFFFFF'), bool(l.get('pill')), bool(l.get('behind')))
+            if l.get('style')=='editorial19':
+                from layout19 import tile as text19
+                tiles[j]=text19(l)
+                continue
+            tiles[j] = editorial_tile(l,font) if l.get('style') in ('note','tag','figure','inkline') else tile(l['text'], font, int(l.get('size', 90)), l.get('color', '#FFFFFF'), bool(l.get('pill')), bool(l.get('behind')))
         elif l['op'] == 'crop':
             tiles[j] = getcrop(l, cfg)
             exported_crops[j] = tiles[j]
@@ -275,9 +350,54 @@ def scene(e: dict, font: str, cfg: dict, plane_sink=None):
             anchors[j] = Anchor()
     e['_crop_tiles'] = exported_crops
 
+    import presenter11
+    paint11=presenter11.painter(e)
     frozen_frame = [None]
 
     def draw(im: np.ndarray, i: int) -> np.ndarray:
+        fx207=e.get('layout19',{}).get('direction207',{})
+        if fx207.get('camera'):
+            import director207
+            im=director207.camera(im,fx207,i)
+        if e.get('layout19',{}).get('interaction208'):
+            import director208
+            im=director208.paint(im,e['layout19']['interaction208'],i)
+        shift=e.get('layout19',{}).get('rise208',0)
+        if shift:
+            import cv2 as cv208
+            # Keep native aspect and motion. Fade only the soft bottom extension.
+            moved=np.empty_like(im)
+            moved[:-shift]=im[shift:]
+            edge=cv208.resize(cv208.resize(im[-96:],(45,4),interpolation=cv208.INTER_AREA),(1080,shift+64))
+            mix=np.linspace(0,1,shift+64,dtype='float32')[:,None,None]
+            moved[-shift:]=im[-1:]
+            moved[-shift-64:]=(moved[-shift-64:]*(1-mix)+edge*mix*(1-.9*mix)).astype('uint8')
+            im=moved
+        g209=e.get('layout19',{}).get('acting209')
+        if g209:
+            import acting209
+            im=acting209.draw(im,e,g209,i)
+        raw=im
+        if '_gallery20' in e:
+            import space20
+            plan=e['space20']
+            if i==0 or plan['method']!='space' or i<=plan['shift']:im=e['_proof19'].copy()
+            elif plan.get('tail20') and i>=plan['tail20']['start']:
+                im=space20.render(plan,e['_gallery20'],i)
+            elif i>=plan['read'][0]:
+                if '_settled20' not in e:e['_settled20']=space20.render(plan,e['_gallery20'],i)
+                im=e['_settled20'].copy()
+            else:im=space20.render(plan,e['_gallery20'],i)
+        elif '_proof19' in e:im=e['_proof19'].copy()
+        if paint11:im=paint11(im,raw,i)
+        if '_compare19' in e:
+            a,b=e['_compare19']
+            u=i/max(n-1,1)
+            # Labels stay over their respective images until the final reveal.
+            edge=round(1080*(.58-.16*smooth(u/.55)-.42*smooth((u-.62)/.28)))
+            im[:,:edge]=a[:,:edge]
+            im[:,edge:]=b[:,edge:]
+            if edge>1:im[:,edge-1:edge+1]=235
         t = i / 30.0
         active = []
         mask = None
@@ -285,6 +405,10 @@ def scene(e: dict, font: str, cfg: dict, plane_sink=None):
         hand_fg = None
         amt = 0.0
 
+        if e.get('document_context'):
+            from interaction19 import protect_paper
+            im=im.copy()
+            protect_paper(im)
         # Check sudden_freeze / person_freeze
         freeze_layer = next((l for l in layers if l['op'] == 'freeze' and l['a'] <= t < l['b']), None)
         if freeze_layer is not None:
@@ -297,12 +421,17 @@ def scene(e: dict, font: str, cfg: dict, plane_sink=None):
         else:
             frozen_frame[0] = None
 
+        if not layers:
+            if plane_sink is not None:plane_sink(im,None)
+            return im
         gray = cv.cvtColor(cv.resize(im, (270, 480)), cv.COLOR_BGR2GRAY)
         for j, l in enumerate(layers):
             if not (l['a'] <= t < l['b']):
                 continue
             x, y, z, r, o = key(l, t - l['a'])
-            k = o * smooth((t - l['a']) / 0.11) * smooth((min(n / 30.0, l['b']) - t) / 0.15)
+            tail_fade = 0.05 if l.get('wipe_out') else 0.15
+            in_fade = 0.05 if l.get('wipe_in') else 0.11
+            k = o * smooth((t - l['a']) / in_fade) * smooth((min(n / 30.0, l['b']) - t) / tail_fade)
             if j in anchors:
                 dx, dy = anchors[j].update(gray, *l['follow'])
                 x += dx
@@ -390,7 +519,7 @@ def scene(e: dict, font: str, cfg: dict, plane_sink=None):
                             mask = cv.warpAffine(mask, mat, (W, H), flags=cv.INTER_LINEAR, borderMode=cv.BORDER_CONSTANT, borderValue=0)
 
                 if l.get('hand_foreground'):
-                    hand_fg = _detect_hand_foreground_mask(fg, mask)
+                    hand_fg = _detect_hand_foreground_mask(fg, mask, t, e.get('_tracking_rows'))
 
                 # L06 Contour / Rim Highlight
                 rim_border = None
@@ -414,7 +543,19 @@ def scene(e: dict, font: str, cfg: dict, plane_sink=None):
                     continue
                 if j in tiles:
                     gain = k * (amt if (behind and fg is not None) else 1.0)
-                    place(im, tiles[j], x, y, z, r, gain)
+                    place(
+                        im,
+                        tiles[j],
+                        x,
+                        y,
+                        z,
+                        r,
+                        gain,
+                        wipe_in=l.get('wipe_in'),
+                        wipe_out=l.get('wipe_out'),
+                        rel_t=t - float(l['a']),
+                        span=max(0.08, float(l['b']) - float(l['a'])),
+                    )
                     if l.get('hand_occlude'):
                         interleaved_hand_needed = True
                 if l['op'] == 'ring':
@@ -443,7 +584,9 @@ def scene(e: dict, font: str, cfg: dict, plane_sink=None):
                     im = cv.addWeighted(im, 0.35 + 0.65 * prog, shade, 0.65 * (1.0 - prog), 0)
 
         if plane_sink is not None:
-            plane_sink(bg_export if (person_alpha_export is not None or e.get('pulse',{}).get('design') not in (None,'explicit')) else im, person_alpha_export)
+            editable = e.get('layout19') and any(l.get('op') in ('crop','type') for l in layers)
+            separate = editable or person_alpha_export is not None or e.get('pulse',{}).get('design') not in (None,'explicit')
+            plane_sink(bg_export if separate else im,person_alpha_export)
 
         return im
 

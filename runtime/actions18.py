@@ -583,90 +583,13 @@ def compile_shot_actions(shot: dict, scene_info: dict | None, all_scenes: dict |
                 'direction': 'left' if (hand_pt and hand_pt[0] < 0.5) else 'right',
             })
 
+    # M18.8 Audio Policy: All synthesized SFX deferred/disabled by default unless explicitly requested
+    if not shot.get('enable_sfx'):
+        sound_cues = []
     return layers, notes, sound_cues
 
 
 def audit_aesthetics(events: list[dict], scenes_by_take: dict) -> dict:
-    """4-Way Aesthetic, Occlusion, Composition & Rhythm Validator before final master render."""
-    issues = []
-    shot_reports = []
-    dense_consecutive = 0
-
-    for idx, e in enumerate(events):
-        if e.get('evidence_take') and not e.get('picture_take'):
-            issues.append(dict(shot_index=idx,take=e['take'],dimension='evidence',severity='warn',
-                               detail='补画面缺少连续动作证据，保留原口播，请核对'))
-        take_scene = scenes_by_take.get(e.get('picture_take',e['take']), {})
-        face_box = take_scene.get('person', {}).get('primary_face_box')
-        layers = e.get('layers', [])
-        dur = (e['end'] - e['start']) / 30.0
-
-        fg_overlays = [l for l in layers if l.get('op') in ('type', 'crop') and not l.get('behind')]
-        if len(fg_overlays) >= 2 or any(l.get('op') == 'depth' for l in layers):
-            dense_consecutive += 1
-        else:
-            dense_consecutive = 0
-
-        face_collisions = []
-        caption_collisions = []
-        for j, l in enumerate(layers):
-            if l.get('behind') or l.get('op') not in ('type', 'crop'):
-                continue
-            ks = l.get('keys') or [[0, l.get('x', 0.5), l.get('y', 0.5), 1, 0, 1]]
-            _, lx, ly, *_ = ks[-1]
-            lw = float(l.get('width', 0.28 if l.get('op') == 'type' else 0.45))
-            lh = 0.10 if l.get('op') == 'type' else lw * 0.75
-            lbox = [lx - lw * 0.5, ly - lh * 0.5, lw, lh]
-            if face_box:
-                fx, fy, fw, fh = face_box
-                # Inner facial features core (eyes/nose/mouth)
-                core = [fx + fw * 0.12, fy + fh * 0.15, fw * 0.76, fh * 0.72]
-                ix0, iy0 = max(lbox[0], core[0]), max(lbox[1], core[1])
-                ix1, iy1 = min(lbox[0] + lbox[2], core[0] + core[2]), min(lbox[1] + lbox[3], core[1] + core[3])
-                if ix1 > ix0 and iy1 > iy0 and ((ix1 - ix0) * (iy1 - iy0)) / max(1e-4, core[2] * core[3]) > 0.18:
-                    face_collisions.append(j)
-            if 0.69 <= ly <= 0.81:
-                caption_collisions.append(j)
-
-        if face_collisions:
-            issues.append({
-                'shot_index': idx,
-                'take': e['take'],
-                'dimension': 'occlusion',
-                'severity': 'warn',
-                'detail': f'前景图层 {face_collisions} 与人物五官核心区重叠偏高，建议移至瑞士网格侧栏或改为 behind=true',
-            })
-        if caption_collisions:
-            issues.append({
-                'shot_index': idx,
-                'take': e['take'],
-                'dimension': 'composition',
-                'severity': 'warn',
-                'detail': f'图层 {caption_collisions} 落入底部口播字幕带 (y≈0.74)，易产生文字叠压',
-            })
-        if dense_consecutive >= 4:
-            issues.append({
-                'shot_index': idx,
-                'take': e['take'],
-                'dimension': 'rhythm',
-                'severity': 'info',
-                'detail': '连续 4 镜以上高密度视觉包装，建议在真诚表达句留出呼吸原景以增强反差感',
-            })
-
-        shot_reports.append({
-            'shot_index': idx,
-            'take': e['take'],
-            'duration_s': round(dur, 2),
-            'layer_count': len(layers),
-            'face_clear': not face_collisions,
-            'caption_clear': not caption_collisions,
-            'degraded_notes': e.get('degraded_notes', []),
-        })
-
-    score = max(0, 100 - sum(12 if x['severity'] == 'warn' else 4 for x in issues))
-    return {
-        'aesthetic_score': score,
-        'passed': not any(x['severity'] == 'error' for x in issues),
-        'issues': issues,
-        'shots': shot_reports,
-    }
+    """Delegate aesthetic/occlusion/sync/motivation checking to M18.8 9-Dimension Dynamic Reviewer."""
+    import review188
+    return review188.review_and_repair(events, scenes_by_take, auto_repair=False)

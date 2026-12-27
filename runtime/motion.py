@@ -98,6 +98,8 @@ def render_fonts():
     import font_audit
     names=active_fonts()
     checks=font_audit.roles(names)
+    if not checks.get('sans') or not all(x['commercial_safe'] for x in checks['sans']):
+        raise ValueError('原生绘制字体未通过 OFL 校验，请检查安装的 Noto Sans SC')
     fallback=[r for r in ('serif','mono') if not all(x['commercial_safe'] for x in checks[r])]
     return {r:names['sans'] if r in fallback else n for r,n in names.items()},fallback
 

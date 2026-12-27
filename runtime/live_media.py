@@ -214,11 +214,11 @@ def total(seq):return round(sum(c['end']-c['start'] for c in seq),4)
 def boxes(c,ratio='9:16'):
     return geometry(c['layout'],*RATIOS[ratio],c.get('corner','bl'))
 COMMERCIAL_FONT_CANDIDATES = (
+    ('fonts/NotoSansSC-VF.ttf', 'Noto Sans SC', 'SIL OFL 1.1'),
     # Local bundled commercial fonts take priority if supplied under ROOT/'fonts'
     ('fonts/SourceHanSansSC-Bold.otf', 'Source Han Sans SC', 'SIL OFL 1.1'),
     ('fonts/NotoSansSC-Bold.otf', 'Noto Sans SC', 'SIL OFL 1.1'),
     ('fonts/NotoSansSC-Medium.otf', 'Noto Sans SC', 'SIL OFL 1.1'),
-    ('fonts/NotoSansSC-VF.ttf', 'Noto Sans SC', 'SIL OFL 1.1'),
     # Installed commercial-free CJK & UI fonts (SIL OFL 1.1 / Free Commercial)
     ('{WIN}/Fonts/SourceHanSansSC-Bold.otf', 'Source Han Sans SC', 'SIL OFL 1.1'),
     ('{WIN}/Fonts/SourceHanSansCN-Bold.otf', 'Source Han Sans CN', 'SIL OFL 1.1'),
@@ -257,7 +257,7 @@ def font_info():
         if audit.get('commercial_safe'):
             escaped = path.as_posix().replace('\\', '/').replace(':', '\\:').replace('[', '\\[').replace(']', '\\]')
             return dict(audit, path=str(path), ffmpeg_path=escaped)
-    return dict(path='',ffmpeg_path='',family='Sans',license='Unverified',status='review',commercial_safe=False)
+    raise ValueError('缺少审核通过的开源字体，请恢复 fonts 文件夹')
 
 def fontpath():
     return font_info()['ffmpeg_path']

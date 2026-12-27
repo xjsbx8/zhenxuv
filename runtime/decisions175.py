@@ -8,7 +8,11 @@ GUIDE="真人口播视频优先 frame_flash scan→direct。核对 decision 中�
 def normalize(args):
     args=dict(args)
     if 'brief' in args and args['brief'] is None:args.pop('brief')
-    if 'brief' in args:
+    if 'brief' in args and args.get('action')=='m18_preview':
+        if not isinstance(args['brief'],dict) or set(args['brief'])-{'seconds','corrections','evidence','presentation'} or args.get('brief_json') is not None or args.get('shots') is not None:
+            raise ValueError('自动预审支持 seconds、corrections、evidence、presentation，不能同时提交分镜')
+        args['brief_json']=json.dumps(args.pop('brief'),ensure_ascii=False,allow_nan=False)
+    elif 'brief' in args:
         if args.get('action')!='direct' or args.get('brief_json') is not None:raise ValueError('仅 direct 可用 brief，不可同时提交 brief_json')
         if not isinstance(args['brief'],dict):raise ValueError('brief 需为分镜对象')
         args['brief_json']=args.pop('brief')

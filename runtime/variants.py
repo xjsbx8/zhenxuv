@@ -8,7 +8,7 @@ import tutorial,shot_intent,render_book
 REV='variants-1.5'
 def install(e):
     S,I,B,E,arr=e.S,e.I,e.B,e.enum,e.array_of
-    shot=e.obj(dict(take=S,first=I,last=I,demo=I,reason=I,seen=S,why=S,captions=arr(S),actions=arr(S),keyword=S,sub_keyword=S,anchor=S,intent=S,easing=S,outline_style=E('solid','glow','dashed'),technique_slug=S,layers_json=S,focus=E('still','action','isolate','compose'),edge=B,word=S,cue=E('none','tap','air')),['take','first','last','demo','reason','seen','why','captions'])
+    shot=e.obj(dict(take=S,first=I,last=I,demo=I,reason=I,seen=S,why=S,captions=arr(S),actions=arr(S),keyword=S,sub_keyword=S,group_keyword=S,emotion=S,evidence_take=S,auto_direct=B,enable_sfx=B,anchor=S,intent=S,easing=S,outline_style=E('solid','glow','dashed'),technique_slug=S,layers_json=S,focus=E('still','action','isolate','compose'),edge=B,word=S,cue=E('none','tap','air')),['take','first','last','demo','reason','seen','why','captions'])
     plane=e.obj(dict(kind=E('view','words'),depth=E('front','behind'),begin=I,end=I,take=S,offset=e.N,rect=arr(e.N),text=S,y=e.N,opacity=e.N,reveal=B,reflect=B,x=e.N,layout=E('spread','vertical','steps','river'),phrases=arr(S),cues=arr(I),foreground=E('plants','off')),['kind','depth','begin','end'])
     scene=e.obj(dict(take=S,start=e.N,until_frame=I,beats=I,subject=S,setting=S,why=S,layer=E('clean','person','foliage','track'),layers=arr(plane),bridge=I,wipe=E('luma','leaves','water'),title=S,height=e.N,ambience=B,trace=B,box=arr(e.N)),['take','start','beats','subject','setting','why','layer'])
     lesson=e.obj(dict(technique=E('quiet','pullback'),example=e.N,end=e.N,explained=e.N,why=S),['technique','example','end','explained','why'])

@@ -74,7 +74,9 @@ def generate(source,d):
 
 def seed(d,n,assets,layers,key):
     canvas=dict(width=1080,height=1920,fps=30)
-    artifact=dict(schemaVersion='1',artifactId='zx-'+key,workflowId='zhenxuv',mode='footage',engine='hyperframes',projectDir='.',compositionId='main',sourceRevision=0,editRevision=0,status='preview-ready',capabilities=dict(preview=False,render=True,editableParameters=[]),canvas=dict(canvas,durationFrames=n),editableLayers=layers,outputs=[],updatedAt=datetime.datetime.now(datetime.timezone.utc).isoformat().replace('+00:00','Z'))
+    import re,hashlib
+    ident=key if re.fullmatch(r'[a-zA-Z0-9._-]{1,125}',key) else hashlib.sha256(key.encode('utf8')).hexdigest()[:24]
+    artifact=dict(schemaVersion='1',artifactId='zx-'+ident,workflowId='zhenxuv',mode='footage',engine='hyperframes',projectDir='.',compositionId='main',sourceRevision=0,editRevision=0,status='preview-ready',capabilities=dict(preview=False,render=True,editableParameters=[]),canvas=dict(canvas,durationFrames=n),editableLayers=layers,outputs=[],updatedAt=datetime.datetime.now(datetime.timezone.utc).isoformat().replace('+00:00','Z'))
     save(d/'seed.json',dict(title='帧序 · '+key[:10],settings=dict(canvas,durationMs=round(n*1000/30)),artifact=artifact,assets=assets))
 
 def compare(d):

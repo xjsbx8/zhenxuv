@@ -34,7 +34,7 @@ from tokens18 import (
 ROOT = Path(__file__).resolve().parents[1]
 MODELS_DIR = ROOT / 'models'
 CACHE_DIR = ROOT / 'MediaIntelligence' / 'scene18'
-SCENE_REV = 'scene18-v2.5-scan2'
+SCENE_REV = 'scene20-6-shared-v3'
 
 MODEL_AUDIT = {
     'rvm_mobilenetv3': {
@@ -88,7 +88,7 @@ CREATIVE_TRIGGER_RE = re.compile(
 )
 
 
-def _decode_frames(path: str, fps: float, w: int, h: int, start: float = 0.0, duration: float | None = None, chain: str = '') -> np.ndarray:
+def _decode_frames(path: str, fps: float, w: int, h: int, start: float = 0.0, duration: float | None = None, chain: str = '', shared=None) -> np.ndarray:
     cmd = ['ffmpeg', '-v', 'error', '-nostdin', '-threads', '2']
     if start > 0.01:
         cmd += ['-ss', f'{start:.3f}']
@@ -102,6 +102,9 @@ def _decode_frames(path: str, fps: float, w: int, h: int, start: float = 0.0, du
             vf = vf.replace('force_original_aspect_ratio=decrease','force_original_aspect_ratio=decrease:force_divisible_by=2') + ',format=yuv420p10le,' + chain
         else:
             vf = chain + ',' + vf
+    if shared is not None:
+        import proxy206
+        return proxy206.decode(path,vf,w,h,*shared)
     cmd += ['-an', '-vf', vf, '-pix_fmt', 'bgr24', '-f', 'rawvideo', '-']
     raw = sp.check_output(cmd, creationflags=getattr(sp, 'CREATE_NO_WINDOW', 0))
     if not raw:
@@ -231,248 +234,18 @@ class _VisionSuite:
 
 
 def _analyze_face_frame(suite: _VisionSuite, rgb: np.ndarray) -> dict | None:
-    fl = suite.get_face()
-    if fl is None:
-        return None
-    mp_im = suite.mp.Image(image_format=suite.mp.ImageFormat.SRGB, data=rgb)
-    res = fl.detect(mp_im)
-    if not res.face_landmarks:
-        return None
-    # Pick primary largest face
-    best_idx = 0
-    best_area = -1.0
-    boxes = []
-    for idx, lms in enumerate(res.face_landmarks):
-        xs = [p.x for p in lms]
-        ys = [p.y for p in lms]
-        x0, x1 = max(0.0, min(xs)), min(1.0, max(xs))
-        y0, y1 = max(0.0, min(ys)), min(1.0, max(ys))
-        area = (x1 - x0) * (y1 - y0)
-        boxes.append((x0, y0, x1 - x0, y1 - y0))
-        if area > best_area:
-            best_area = area
-            best_idx = idx
-    lms = res.face_landmarks[best_idx]
-    x0, y0, bw, bh = boxes[best_idx]
-    cx, cy = x0 + bw * 0.5, y0 + bh * 0.5
-
-    # Head orientation (yaw, pitch, roll) from nose tip (1) vs cheek/forehead/chin landmarks
-    nose = lms[1]
-    left_cheek, right_cheek = lms[234], lms[454]
-    forehead, chin = lms[10], lms[152]
-    mid_x = 0.5 * (left_cheek.x + right_cheek.x)
-    mid_y = 0.5 * (forehead.y + chin.y)
-    yaw = round(float((nose.x - mid_x) / max(0.04, bw)) * 90.0, 1)
-    pitch = round(float((nose.y - mid_y) / max(0.04, bh)) * 75.0, 1)
-    roll = round(math.degrees(math.atan2(right_cheek.y - left_cheek.y, max(1e-4, right_cheek.x - left_cheek.x))), 1)
-
-    # Iris gaze direction (468 left iris, 473 right iris relative to eye corners 33/133 and 362/263)
-    if len(lms) >= 474:
-        gx_l = (lms[468].x - 0.5 * (lms[33].x + lms[133].x)) / max(0.01, abs(lms[133].x - lms[33].x))
-        gy_l = (lms[468].y - 0.5 * (lms[159].y + lms[145].y)) / max(0.008, abs(lms[145].y - lms[159].y))
-        gaze = [round(float(np.clip(gx_l, -1.0, 1.0)), 3), round(float(np.clip(gy_l, -1.0, 1.0)), 3)]
-    else:
-        gaze = [round(yaw / 45.0, 3), round(pitch / 45.0, 3)]
-
-    gaze_zone = 'direct_camera'
-    if abs(gaze[0]) > 0.28 or abs(yaw) > 14:
-        gaze_zone = 'look_right' if (gaze[0] > 0 or yaw > 0) else 'look_left'
-    elif gaze[1] > 0.30 or pitch > 12:
-        gaze_zone = 'look_down_object'
-
-    # Expression blendshapes
-    expr = 'neutral'
-    arousal = 0.15
-    if res.face_blendshapes and best_idx < len(res.face_blendshapes):
-        bs = {b.category_name: float(b.score) for b in res.face_blendshapes[best_idx]}
-        jaw = bs.get('jawOpen', 0.0)
-        smile = 0.5 * (bs.get('mouthSmileLeft', 0.0) + bs.get('mouthSmileRight', 0.0))
-        brow_up = bs.get('browInnerUp', 0.0) + 0.5 * (bs.get('browOuterUpLeft', 0.0) + bs.get('browOuterUpRight', 0.0))
-        squint = 0.5 * (bs.get('eyeSquintLeft', 0.0) + bs.get('eyeSquintRight', 0.0))
-        pucker = bs.get('mouthPucker', 0.0)
-        arousal = round(min(1.0, 0.38 * jaw + 0.35 * smile + 0.42 * brow_up + 0.25 * squint), 3)
-        if brow_up > 0.38 and jaw > 0.22:
-            expr = 'surprise_emphasis'
-        elif smile > 0.36:
-            expr = 'smile_amused'
-        elif squint > 0.38 or pucker > 0.42:
-            expr = 'squint_contrast'
-        elif jaw > 0.24:
-            expr = 'speaking_active'
-
-    return {
-        'face_count': len(res.face_landmarks),
-        'all_boxes': [[round(v, 4) for v in b] for b in boxes],
-        'box': [round(x0, 4), round(y0, 4), round(bw, 4), round(bh, 4)],
-        'center': [round(cx, 4), round(cy, 4)],
-        'pose': {'yaw': yaw, 'pitch': pitch, 'roll': roll},
-        'gaze': {'vector': gaze, 'zone': gaze_zone},
-        'expression': expr,
-        'arousal': arousal,
-        'nose_z': round(float(nose.z), 4),
-    }
+    import performance18
+    return performance18.analyze_face_rich(suite, rgb)
 
 
 def _analyze_hands_frame(suite: _VisionSuite, rgb: np.ndarray, face_box: list[float] | None) -> list[dict]:
-    hl = suite.get_hand()
-    if hl is None:
-        return []
-    mp_im = suite.mp.Image(image_format=suite.mp.ImageFormat.SRGB, data=rgb)
-    res = hl.detect(mp_im)
-    hands_out = []
-    for idx, lms in enumerate(res.hand_landmarks):
-        side = 'right'
-        if res.handedness and idx < len(res.handedness) and res.handedness[idx]:
-            side = res.handedness[idx][0].category_name.lower()
-        wrist = lms[0]
-        thumb = lms[4]
-        index_tip = lms[8]
-        index_mcp = lms[5]
-        middle_tip = lms[12]
-        ring_tip = lms[16]
-        pinky_tip = lms[20]
-        xs = [p.x for p in lms]
-        ys = [p.y for p in lms]
-        hx0, hx1 = max(0.0, min(xs)), min(1.0, max(xs))
-        hy0, hy1 = max(0.0, min(ys)), min(1.0, max(ys))
-        pinch = math.hypot(thumb.x - index_tip.x, thumb.y - index_tip.y)
-        index_ext = math.hypot(index_tip.x - wrist.x, index_tip.y - wrist.y)
-        others_curl = np.mean([
-            math.hypot(t.x - wrist.x, t.y - wrist.y) for t in (middle_tip, ring_tip, pinky_tip)
-        ])
-
-        gesture = 'open_gesture'
-        if face_box:
-            fx, fy, fw, fh = face_box
-            if (fx - 0.04 <= index_tip.x <= fx + fw + 0.04) and (fy - 0.04 <= index_tip.y <= fy + fh + 0.06):
-                gesture = 'face_touch_apply'
-        if gesture == 'open_gesture':
-            if pinch < 0.055:
-                gesture = 'pinching_detail'
-            elif index_ext > others_curl * 1.24:
-                gesture = 'pointing'
-            elif (hx1 - hx0) * (hy1 - hy0) > 0.035:
-                gesture = 'holding_or_presenting'
-
-        point_vec = [round(float(index_tip.x - index_mcp.x), 4), round(float(index_tip.y - index_mcp.y), 4)]
-        hands_out.append({
-            'side': side,
-            'box': [round(hx0, 4), round(hy0, 4), round(hx1 - hx0, 4), round(hy1 - hy0, 4)],
-            'wrist': [round(float(wrist.x), 4), round(float(wrist.y), 4)],
-            'thumb': [round(float(thumb.x), 4), round(float(thumb.y), 4)],
-            'index': [round(float(index_tip.x), 4), round(float(index_tip.y), 4)],
-            'middle': [round(float(middle_tip.x), 4), round(float(middle_tip.y), 4)],
-            'depth_z': round(float(np.mean([p.z for p in lms])), 4),
-            'pinch_dist': round(float(pinch), 4),
-            'point_vector': point_vec,
-            'gesture': gesture,
-        })
-    return hands_out
+    import performance18
+    return performance18.analyze_hands_rich(suite, rgb, face_box)
 
 
 def _candidate_objects_frame(suite: _VisionSuite, bgr: np.ndarray, rgb: np.ndarray, face_box: list[float] | None, hands: list[dict]) -> list[dict]:
-    """Combine EfficientDet-Lite0 detections with hand-proximal salient non-skin object proposals."""
-    H, W = bgr.shape[:2]
-    found = []
-    EXCLUDE_COCO = {
-        'person', 'tie', 'chair', 'couch', 'bed', 'dining table', 'toilet', 'sink',
-        'refrigerator', 'fork', 'knife', 'spoon', 'toothbrush', 'hair drier',
-    }
-    # Measure speaker torso cloth luma/color below face so shirt/collar is never mistaken for a product
-    torso_luma = -999.0
-    if face_box:
-        fx, fy, fw, fh = face_box
-        ty0, ty1 = min(H - 4, round((fy + fh * 1.05) * H)), min(H, round((fy + fh * 1.75) * H))
-        tx0, tx1 = max(0, round((fx - fw * 0.2) * W)), min(W, round((fx + fw * 1.2) * W))
-        if ty1 > ty0 + 8 and tx1 > tx0 + 8:
-            torso_luma = float(np.median(bgr[ty0:ty1, tx0:tx1]))
-
-    det = suite.get_detector()
-    if det is not None:
-        mp_im = suite.mp.Image(image_format=suite.mp.ImageFormat.SRGB, data=rgb)
-        res = det.detect(mp_im)
-        for d in res.detections:
-            cat = d.categories[0].category_name.lower() if d.categories else 'object'
-            score = float(d.categories[0].score) if d.categories else 0.25
-            if cat in EXCLUDE_COCO:
-                continue
-            bb = d.bounding_box
-            nx, ny = max(0.0, bb.origin_x / W), max(0.0, bb.origin_y / H)
-            nw, nh = min(1.0 - nx, bb.width / W), min(1.0 - ny, bb.height / H)
-            if nw * nh < 0.018 or nw * nh > 0.80:
-                continue
-            rx0, ry0 = max(0, int(nx * W)), max(0, int(ny * H))
-            rx1, ry1 = min(W, int((nx + nw) * W)), min(H, int((ny + nh) * H))
-            patch = bgr[ry0:ry1, rx0:rx1]
-            if patch.size < 300:
-                continue
-            med_l = float(np.median(patch))
-            if med_l < 48.0 or (torso_luma >= 0 and ny > (face_box[1] + face_box[3] * 0.85) and abs(med_l - torso_luma) < 16.0 and float(patch.std()) < 34.0):
-                continue
-            sharp = float(cv.Laplacian(cv.cvtColor(patch, cv.COLOR_BGR2GRAY), cv.CV_32F).var())
-            found.append({
-                'category': cat,
-                'score': round(score, 3),
-                'box': [round(nx, 4), round(ny, 4), round(nw, 4), round(nh, 4)],
-                'source': 'efficientdet',
-                'sharpness': round(sharp, 1),
-            })
-
-    # Hand-proximal packaging / compact / bottle / phone screen detector (person-calibrated skin rejection!)
-    ycrcb = cv.cvtColor(bgr, cv.COLOR_BGR2YCrCb)
-    hsv = cv.cvtColor(bgr, cv.COLOR_BGR2HSV)
-    skin = (ycrcb[:, :, 1] >= 133) & (ycrcb[:, :, 1] <= 182) & (ycrcb[:, :, 2] >= 78) & (ycrcb[:, :, 2] <= 138)
-    if face_box:
-        fx, fy, fw, fh = [round(v * s) for v, s in zip(face_box, (W, H, W, H))]
-        cheek = ycrcb[max(0, fy + fh // 4):min(H, fy + 3 * fh // 4), max(0, fx + fw // 5):min(W, fx + 4 * fw // 5)]
-        if cheek.size >= 48:
-            mu_cr = float(np.median(cheek[:, :, 1]))
-            mu_cb = float(np.median(cheek[:, :, 2]))
-            personal_skin = (np.abs(ycrcb[:, :, 1].astype(np.float32) - mu_cr) <= 17.0) & (np.abs(ycrcb[:, :, 2].astype(np.float32) - mu_cb) <= 17.0)
-            skin = skin | personal_skin
-
-    non_skin_bright = (~skin) & (hsv[:, :, 2] > 116)
-    edges = cv.Canny(cv.cvtColor(bgr, cv.COLOR_BGR2GRAY), 58, 148) > 0
-    # Dilate skin slightly so finger boundary highlights never seed false product regions
-    skin_guard = cv.dilate(skin.astype(np.uint8) * 255, np.ones((7, 7), np.uint8)) > 0
-    salient = ((non_skin_bright & (hsv[:, :, 1] < 185)) | (edges & (~skin_guard))).astype(np.uint8) * 255
-    if face_box:
-        fx, fy, fw, fh = [round(v * s) for v, s in zip(face_box, (W, H, W, H))]
-        salient[max(0, fy - 14):min(H, fy + fh + 16), max(0, fx - 12):min(W, fx + fw + 12)] = 0
-
-    k = max(3, int(W * 0.018) | 1)
-    salient = cv.morphologyEx(salient, cv.MORPH_CLOSE, np.ones((k, k), np.uint8))
-    salient = cv.morphologyEx(salient, cv.MORPH_OPEN, np.ones((max(3, k // 2), max(3, k // 2)), np.uint8))
-
-    for x, y, w, h, area in cv.connectedComponentsWithStats(salient)[2][1:]:
-        nx, ny, nw, nh = x / W, y / H, w / W, h / H
-        if not (0.024 <= nw * nh <= 0.56 and 0.11 <= nw <= 0.78 and 0.08 <= nh <= 0.85):
-            continue
-        # Reject regions dominated by skin pixels (e.g. bright palm / thumb)
-        skin_ratio = float(skin[y:y + h, x:x + w].mean())
-        if skin_ratio > 0.34:
-            continue
-        cx, cy = nx + nw * 0.5, ny + nh * 0.5
-        near_hand = any(
-            math.hypot(cx - pt[0], cy - pt[1]) < max(0.22, 0.80 * max(nw, nh))
-            for hd in hands for pt in (hd['index'], hd['thumb'], hd['wrist'])
-        )
-        if not near_hand:
-            continue
-        if any(_iou([nx, ny, nw, nh], f['box']) > 0.45 for f in found):
-            continue
-        roi_gray = cv.cvtColor(bgr[y:y + h, x:x + w], cv.COLOR_BGR2GRAY)
-        sharp = float(cv.Laplacian(roi_gray, cv.CV_32F).var())
-        if sharp < 42.0:
-            continue
-        found.append({
-            'category': 'handheld_product',
-            'score': round(min(0.94, (0.50 + sharp / 850.0) * (1.0 - skin_ratio * 0.4)), 3),
-            'box': [round(nx, 4), round(ny, 4), round(nw, 4), round(nh, 4)],
-            'source': 'hand_causal_proposal',
-            'sharpness': round(sharp, 1),
-        })
-    return found
+    import relations18
+    return relations18.detect_held_objects(suite, bgr, rgb, face_box, hands)
 
 
 def _iou(a: list[float], b: list[float]) -> float:
@@ -682,27 +455,39 @@ def analyze_take(
     duration: float,
     file_sha256: str | None = None,
     chain: str = '',
+    motion_sheet: Path | None = None,
+    board_dest=None, board_step=1.,
 ) -> dict:
     """Run two-tier continuous scene understanding on a raw take (cached by SHA256 + SCENE_REV)."""
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     p = Path(video_path)
-    digest = file_sha256 or hashlib.sha256(f'{p}:{p.stat().st_size}:{p.stat().st_mtime_ns}'.encode()).hexdigest()
+    import media_color
+    digest = file_sha256 or media_color.sha256(p)
     line_sig = hashlib.sha256(json.dumps(lines, ensure_ascii=False).encode()).hexdigest()[:12]
-    cache_key = hashlib.sha256(f'{SCENE_REV}:{digest}:{line_sig}'.encode()).hexdigest()[:24]
+    cache_key = hashlib.sha256(f'{SCENE_REV}:{digest}:{line_sig}:{chain}'.encode()).hexdigest()[:24]
     cache_file = CACHE_DIR / f'{cache_key}.json'
-    if cache_file.is_file():
+    cache_views=[(board_dest,cache_file.with_suffix('.board.jpg')),(motion_sheet,cache_file.with_suffix('.motion.jpg'))]
+    if cache_file.is_file() and (not board_dest or cache_views[0][1].is_file()):
         try:
             cached = json.loads(cache_file.read_text('utf8'))
             cached['cache_hit'] = True
+            cached['take']=take_id
+            for dest,src in cache_views:
+                if dest and (dest==board_dest or cached.get('silent20')):
+                    if dest==motion_sheet and cached.get('sheet_key')!=take_id:raise ValueError('refresh labels')
+                    dest.write_bytes(src.read_bytes())
             return cached
         except Exception:
             pass
 
     t0 = time.perf_counter()
-    # ---------------- SINGLE-PASS 4fps 360x640 DECODE (avoids repeated 4K HEVC seeks!) ----------------
-    scan_fps = 4.0
-    all_frames = _decode_frames(video_path, fps=scan_fps, w=360, h=640, chain=chain)
-    arousal_audio = _audio_arousal_curve(video_path, step_s=1.0 / scan_fps)
+    # ---------------- SINGLE-PASS 6fps 360x640 DECODE (continuous acting + product Re-ID) ----------------
+    scan_fps = 6.0
+    import proxy206
+    decode_meta={}
+    all_frames = _decode_frames(video_path, fps=scan_fps, w=360, h=640, chain=chain,shared=(duration,scan_fps,decode_meta))
+    if board_dest:proxy206.board(all_frames, board_step,scan_fps,board_dest)
+    arousal_audio = _audio_arousal_curve(video_path, step_s=1.0 / scan_fps) if lines else []
 
     if not len(all_frames):
         raise ValueError(f'素材无法解码画面: {take_id}')
@@ -741,37 +526,46 @@ def analyze_take(
             'priority_score': round(score, 2),
         })
 
-    # Select top creative windows for Tier-2 fine analysis (strictly selective: top 4 windows + start/end, <= 14 frames/take!)
+    # Select top creative windows for Tier-2 fine analysis (up to 6 expressive windows + start/end)
     ranked_win = sorted(candidate_windows, key=lambda w: -w['priority_score'])
-    selected_indices = sorted({w['sentence_index'] for w in ranked_win[:4]} | ({0, len(lines) - 1} if lines else set()))
+    selected_indices = sorted({w['sentence_index'] for w in ranked_win[:6]} | ({0, len(lines) - 1} if lines else set()))
     if not selected_indices:
         selected_indices = [-1]
 
-    # ---------------- TIER 2: Selective fine-grained multi-object analysis in-memory ----------------
+    # ---------------- TIER 2: Continuous multi-object & acting analysis in-memory ----------------
+    import performance18
+    import relations18
     from studio import Matte
     suite = _VisionSuite()
     rvm = Matte()
 
     face_samples = []
     hand_samples = []
+    timeline_rows = []
     object_detections = []
     matte_coverages = []
     safe_zone_by_sentence = {}
 
     try:
+        import motion20
+        silent=[] if lines else motion20.scan(all_frames,scan_fps)
+        for cue in silent:
+            cue['id']=hashlib.sha256(f"{digest}:{cue['frame']}:{SCENE_REV}".encode()).hexdigest()[:16]
+        if silent and motion_sheet:motion20.sheet(all_frames,silent,motion_sheet,take_id)
         windows_to_probe = (
             [(idx, max(0.0, float(lines[idx][0])), min(duration, float(lines[idx][1]))) for idx in selected_indices if idx >= 0]
-            if lines else [(-1, 0.0, min(duration, 1.0))]
+            if lines else motion20.windows(silent,duration)
         )
         for s_idx, w_start, w_end in windows_to_probe:
             f0 = max(0, min(len(all_frames) - 1, int(w_start * scan_fps)))
             f1 = max(f0 + 1, min(len(all_frames), int(math.ceil(w_end * scan_fps))))
-            # Pick at most 3 representative frames per creative window (entry, motion peak, settle)
-            if f1 - f0 <= 3:
+            # Sample up to 10 continuous frames per window so 3-phase pinch->sweep & dual-product handoffs are captured intact!
+            if f1 - f0 <= 10:
                 probe_fids = list(range(f0, f1))
             else:
                 peak_f = f0 + int(np.argmax(frame_deltas[f0:f1]))
-                probe_fids = sorted({f0, peak_f, f1 - 1})
+                even = np.linspace(f0, f1 - 1, 9).round().astype(int).tolist()
+                probe_fids = sorted(set(even + [peak_f]))
 
             local_mattes = []
             local_face = None
@@ -782,7 +576,7 @@ def analyze_take(
                 t_now = round(fi / scan_fps, 3)
                 rgb = cv.cvtColor(bgr, cv.COLOR_BGR2RGB)
 
-                if r_i == 0 or len(probe_fids) <= 2:
+                if r_i in (0, len(probe_fids) - 1):
                     m_full = rvm(cv.resize(bgr, (CANVAS_W, CANVAS_H), interpolation=cv.INTER_LINEAR))
                     m_small = cv.resize(m_full, (180, 320), interpolation=cv.INTER_AREA)
                     local_mattes.append(m_small)
@@ -803,7 +597,9 @@ def analyze_take(
                         hand_samples.append(hd)
                         local_hands.append(hd['box'])
 
-                if lines and (h_info or r_i == len(probe_fids) // 2):
+                timeline_rows.append({'t': t_now, 'sentence_index': s_idx, 'face': f_info, 'hands': h_info or []})
+
+                if h_info or r_i in (0, len(probe_fids) // 2, len(probe_fids) - 1):
                     objs = _candidate_objects_frame(suite, bgr, rgb, local_face, h_info)
                     for ob in objs:
                         ob['t'] = t_now
@@ -819,12 +615,12 @@ def analyze_take(
                 local_hands[:4],
             )
     finally:
-        # Compute OCR on best object showcase frame ONLY when spoken lines & clear objects exist
-        object_tracks = _link_object_lifecycles(object_detections, hand_samples)
+        perf_events = performance18.detect_performance_events(timeline_rows)
+        object_tracks, obj_relations = relations18.link_and_track_relations(object_detections, hand_samples, face_samples)
         if lines and object_tracks:
             ocr_engine = suite.get_ocr()
             if ocr_engine is not None:
-                for tr in object_tracks[:2]:
+                for tr in object_tracks[:3]:
                     try:
                         fi_peak = max(0, min(len(all_frames) - 1, round(tr['lifecycle']['showcase_peak_t'] * scan_fps)))
                         bx, by, bw, bh = tr['best_box']
@@ -882,6 +678,14 @@ def analyze_take(
             tr for tr in object_tracks
             if tr['lifecycle']['first_seen_t'] <= lb + 0.25 and tr['lifecycle']['handoff_or_exit_t'] >= la - 0.25
         ]
+        win_acts = [
+            ev for ev in perf_events
+            if min(lb + 0.25, float(ev['release_t'])) - max(la - 0.20, float(ev['onset_t'])) > 0.02
+        ]
+        win_handoffs = [
+            ho for ho in (obj_relations.get('handoff_events') or [])
+            if la - 0.25 <= float(ho['crossover_t']) <= lb + 0.25
+        ]
         safe = safe_zone_by_sentence.get(str(s_idx), default_safe)
         expr_peak = max((f['arousal'] for f in win_faces), default=0.2)
         creative_moments.append({
@@ -894,23 +698,30 @@ def analyze_take(
             'expression_arousal': round(expr_peak, 3),
             'has_hand_motion': bool(win_hands),
             'active_gestures': sorted({h['gesture'] for h in win_hands}),
+            'acting_events': win_acts,
             'hand_anchor': win_hands[len(win_hands) // 2]['index'] if win_hands else None,
-            'has_verified_object': bool(win_objs),
+            'has_verified_object': any(o['category']!='handheld_product' and o['samples']>=3 and o['confidence']>=.50 for o in win_objs),
             'active_objects': [
                 {
-                    'track_id': o['track_id'],
+                    'track_id': o['track_id'], 'verified206':o['category']!='handheld_product' and o['samples']>=3 and o['confidence']>=.50,
                     'category': o['category'],
+                    'hand_owner': o.get('hand_owner'),
                     'box': o['best_box'],
                     'showcase_t': o['lifecycle']['showcase_peak_t'],
+                    'raised_peak_t': o['lifecycle'].get('raised_peak_t', o['lifecycle']['showcase_peak_t']),
                     'ocr_labels': o.get('ocr_labels', []),
                 }
-                for o in win_objs[:2]
+                for o in win_objs[:3]
             ],
+            'handoffs': win_handoffs,
             'safe_zones': safe,
         })
 
     result = {
-        'schema': SCENE_REV,
+        'schema': SCENE_REV,'sheet_key':take_id,
+        'proxy206':decode_meta,
+        'visual206':proxy206.features(all_frames,timeline_rows,lines,silent,scan_fps,duration,digest),
+        'silent20':silent,
         'take': take_id,
         'duration': round(duration, 3),
         'cache_hit': False,
@@ -932,7 +743,9 @@ def analyze_take(
             },
         },
         'objects': object_tracks,
-        'has_verified_object': bool(object_tracks),
+        'object_relations': obj_relations,
+        'performance_events': perf_events,
+        'has_verified_object': any(o['samples']>=3 and o['category']!='handheld_product' and o['confidence']>=.50 for o in object_tracks),
         'has_hand_motion': has_hand_motion,
         'environment': {
             'lighting': {
@@ -954,6 +767,8 @@ def analyze_take(
         'creative_moments': creative_moments,
     }
     try:
+        for dest,src in cache_views:
+            if dest and dest.exists():src.write_bytes(dest.read_bytes())
         cache_file.write_text(json.dumps(result, ensure_ascii=False), 'utf8')
     except Exception:
         pass

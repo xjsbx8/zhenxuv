@@ -1,7 +1,7 @@
 """M18.1 + M18.2 Creative Studio Orchestrator:
 Observe (Scene Graph + Meta-Tutorial Reverse + Technique Match)
   -> Preview (Local Keyframes + 4-Way Aesthetic/Occlusion Audit, zero full render)
-  -> Perform (Single Master Render + True 10-Layer Editable 1.0.8 Visual Project + Decision Record).
+  -> Perform (Single Master Render + True 10-Layer Editable 1.1.1 Visual Project + Decision Record).
 """
 from __future__ import annotations
 from pathlib import Path
@@ -9,6 +9,7 @@ import hashlib
 import json
 import math
 import secrets
+import approval188
 import subprocess as sp
 import sys
 import time
@@ -18,47 +19,8 @@ ASR_CACHE = ROOT / 'MediaIntelligence' / 'asr18'
 
 
 def _cached_listen(path: str, out_dir: Path) -> list[list]:
-    """Content-addressed Faster-Whisper ASR cache using 16kHz FFmpeg PCM decode."""
-    import numpy as np
-    from auto_asr import _get_model
-    p = Path(path)
-    ASR_CACHE.mkdir(parents=True, exist_ok=True)
-    sig = hashlib.sha256(f'asr18-v3:{p.resolve()}:{p.stat().st_size}:{p.stat().st_mtime_ns}'.encode()).hexdigest()[:24]
-    cf = ASR_CACHE / f'{sig}.json'
-    wf = cf.with_suffix('.words.json')
-    if cf.is_file() and wf.is_file():
-        try:
-            units = json.loads(cf.read_text('utf8'))
-            (out_dir / 'speech.json').write_text(json.dumps(units, ensure_ascii=False), 'utf8')
-            (out_dir / 'words.json').write_bytes(wf.read_bytes())
-            return units
-        except Exception:
-            pass
-    raw = sp.check_output(
-        ['ffmpeg', '-v', 'error', '-nostdin', '-threads', '2', '-i', str(p), '-vn', '-ac', '1', '-ar', '16000', '-f', 'f32le', '-'],
-        creationflags=getattr(sp, 'CREATE_NO_WINDOW', 0),
-    )
-    pcm = np.frombuffer(raw, dtype=np.float32).copy()
-    segs, _ = _get_model('small').transcribe(
-        pcm,
-        language='zh',
-        beam_size=2,
-        word_timestamps=True,
-        condition_on_previous_text=False,
-        initial_prompt='以下是简体中文短视频口播逐字稿。',
-    )
-    segs = [seg for seg in segs if seg.text.strip()]
-    words = [[[round(w.start,3),round(w.end,3),w.word,round(w.probability,3)] for w in (seg.words or [])] for seg in segs]
-    (out_dir/'words.json').write_text(json.dumps(words,ensure_ascii=False),'utf8')
-    units = [[round(float(s.start), 2), round(float(s.end), 2), s.text.strip()] for s in segs if s.text.strip()]
-    (out_dir / 'speech.json').write_text(json.dumps(units, ensure_ascii=False), 'utf8')
-    try:
-        wf.write_bytes((out_dir/'words.json').read_bytes())
-        cf.write_text(json.dumps(units, ensure_ascii=False), 'utf8')
-    except Exception:
-        pass
-    return units
-
+    from signal206 import listen
+    return listen(path,out_dir,ASR_CACHE)
 
 def command(p, a):
     import director_access as access
@@ -117,12 +79,13 @@ def command(p, a):
                 teacher=data['teacher'],
                 examples=data['examples'],
                 takes=compact_takes,
+                creative_potential=data.get('creative_potential', {}),
                 patterns=patterns,
                 action_catalog_note='可组合动作(actions数组)：person_isolate, person_outline, person_freeze, person_advance, bg_pullback, parallax_drift, space_expand, local_dof, object_extract, object_showcase, hand_follow_pop, multi_object_array, behind_giant_type, along_object_type, occluded_interleave, token_emphasis, action_follow, gaze_lead, detail_focus, emotion_push_pull, action_match_cut, occlusion_wipe, gesture_wipe, object_relay, sudden_freeze, rhythm_break, contrast_drop, reaction_hold, before_after_split, multi_view_grid, evidence_magnify。',
                 layer_format='可直接用 focus="compose" + actions=[...] + keyword/sub_keyword 由本地引擎根据瑞士网格和手势实物轨迹自动编译图层；也可传 layers_json 自定义精细关键帧。',
                 token=token,
                 seconds=round(time.time() - start, 3),
-                next='M18 创作流程：1) 结合讲解、示范图及 measured(已自动剥离讲师画中画/后期标注/暂停重播)理解创作目的；2) 依据各条素材 creative_moments 中的实测对象、手势、微表情与 executable_actions 自由组合剪辑动作（无实物证据时不强加商品特效）；3) 先调用 action="preview" 生成局部关键帧预览并核查构图/遮挡/节奏；4) 确认或微调后调用一次 action="perform" 输出最终成片与 1.0.8 多图层可编辑工程。',
+                next='M18 创作流程：1) 结合讲解、示范图及 measured(已自动剥离讲师画中画/后期标注/暂停重播)理解创作目的；2) 依据各条素材 creative_moments 中的实测对象、手势、微表情与 executable_actions 自由组合剪辑动作（无实物证据时不强加商品特效）；3) 先调用 action="preview" 生成局部关键帧预览并核查构图/遮挡/节奏；4) 确认或微调后调用一次 action="perform" 输出最终成片与 1.1.1 多图层可编辑工程。',
             ),
             [x.read_bytes() for x in images],
         )
@@ -137,6 +100,7 @@ def command(p, a):
     out = st['out']
 
     if act == 'preview':
+        st.pop('approved_preview',None)
         st['preview_count'] = st.get('preview_count', 0) + 1
         teach_bridge.run(
             out,
@@ -148,6 +112,7 @@ def command(p, a):
             limit=access.active_profile(p)['profile'].get('max_seconds', 14400),
         )
         prev_data = json.loads((out / 'preview.json').read_text('utf8'))
+        st['approved_preview'] = prev_data
         return tutorial.message(
             dict(
                 prev_data,
@@ -160,12 +125,14 @@ def command(p, a):
             [(out / 'preview.jpg').read_bytes()],
         )
 
-    if not a.get('approved'):
+    stamp=approval188.verify(st.get('approved_preview',{}),a['shots'])
+    if a.get('approved') is not True:
         raise ValueError('正式渲染 perform 需先核对并传 approved=true')
     music = str(lm.media(a['music_path'], {'.mp3', '.wav', '.m4a'})) if a.get('music_path') else None
     teach_bridge.run(
         out,
         op='perform',
+        approval=stamp,
         files=st['files'],
         chains=st['chains'],
         shots=a['shots'],
@@ -192,7 +159,7 @@ def _cached_ref_strips(ref_path: str, teacher_dir: Path, lines: list[list]) -> l
     p = Path(ref_path)
     ref_cache = ROOT / 'MediaIntelligence' / 'refboard18'
     ref_cache.mkdir(parents=True, exist_ok=True)
-    sig = hashlib.sha256(f'refboard18-v1:{p.resolve()}:{p.stat().st_size}:{p.stat().st_mtime_ns}:{len(lines)}'.encode()).hexdigest()[:24]
+    sig = hashlib.sha256(f'refboard206:{p.resolve()}:{p.stat().st_size}:{p.stat().st_mtime_ns}:{lines}'.encode()).hexdigest()[:24]
     cdir = ref_cache / sig
     if (cdir / 'examples.json').is_file() and any(cdir.glob('lessons*.jpg')):
         for f in cdir.glob('*'):
@@ -217,11 +184,17 @@ def observe(cfg: dict, out: Path) -> dict:
     teacher = out / 'teacher'
     teacher.mkdir(exist_ok=True)
     t0 = time.time()
-    lines = _cached_listen(cfg['reference'], teacher)
+    import signal206
+    lines = signal206.listen(cfg['reference'],teacher,ASR_CACHE,reference=True)
     t1 = time.time()
     examples = _cached_ref_strips(cfg['reference'], teacher, lines)
-    measured = study18.learn(teacher, lines, examples, cfg['reference'])
-    t2 = time.time()
+    import concurrent.futures
+    def reverse208():
+        return study18.learn(teacher,lines,examples,cfg['reference']),time.time()
+    executor=concurrent.futures.ThreadPoolExecutor(1)
+    worker=executor.submit(reverse208)
+    executor.shutdown(wait=False)
+    t_source=time.time()
 
     from concurrent.futures import ThreadPoolExecutor
     all_cards = library18.ensure_seeded(ROOT / 'Projects')
@@ -238,8 +211,8 @@ def observe(cfg: dict, out: Path) -> dict:
         if any('aigc' in k.lower() for k in tags.get('tags', {})):
             raise ValueError('排除含生成标记的素材')
         duration = float(tags['duration'])
-        if duration > 180:
-            raise ValueError('单条限三分钟')
+        if duration > 300:
+            raise ValueError('单条限五分钟')
         transcript = _cached_listen(f, d)
         take_pre[key] = (f, d, duration, transcript)
 
@@ -247,14 +220,14 @@ def observe(cfg: dict, out: Path) -> dict:
     def _analyze_one(item):
         key, (f, d, duration, transcript) = item
         step = max(0.45, round(duration / 30, 3))
-        board(f, d, 'src', step)
+        sc = scene18.analyze_take(key, f, transcript, duration, chain=chains.get(key, ''),motion_sheet=out/(key+'.motion.jpg'),board_dest=d/'src0.jpg',board_step=step)
         (out / (key + '.jpg')).write_bytes((d / 'src0.jpg').read_bytes())
-        sc = scene18.analyze_take(key, f, transcript, duration, chain=chains.get(key, ''))
         return key, step, duration, transcript, sc
 
-    with ThreadPoolExecutor(max_workers=2) as pool:
+    with ThreadPoolExecutor(max_workers=1 if any(t[2]>90 for t in take_pre.values()) else 2) as pool:
         results = list(pool.map(_analyze_one, list(take_pre.items())))
 
+    measured,t2=worker.result()
     for key, step, duration, transcript, sc in results:
         scenes_full[key] = sc
 
@@ -272,8 +245,10 @@ def observe(cfg: dict, out: Path) -> dict:
                 'expression': m['expression'],
                 'has_hand_motion': m['has_hand_motion'],
                 'active_gestures': m['active_gestures'],
+                'acting_events': m.get('acting_events', []),
                 'has_verified_object': m['has_verified_object'],
                 'active_objects': m['active_objects'],
+                'handoffs': m.get('handoffs', []),
                 'safe_behind_mode': m['safe_zones']['behind_head_band']['mode'],
                 'callout_slot': m['safe_zones']['best_callout_slot']['name'],
                 'executable_actions': exec_acts,
@@ -282,6 +257,9 @@ def observe(cfg: dict, out: Path) -> dict:
 
         takes[key] = {
             'lines': transcript,
+            'visual206':sc.get('visual206',{}),
+            'proxy206':sc.get('proxy206',{}),
+            'audio206':json.loads((out/key/'audio206.json').read_text('utf8')),
             'words': json.loads((out/key/'words.json').read_text('utf8')),
             'step': step,
             'duration': duration,
@@ -292,11 +270,15 @@ def observe(cfg: dict, out: Path) -> dict:
                 'gaze_zone': sc['person']['gaze']['zone'],
                 'dominant_expression': sc['person']['dominant_expression'],
                 'hands': sc['person']['hands_summary'],
+                'performance_events_count': len(sc.get('performance_events', [])),
+                'object_relations': sc.get('object_relations', {}),
                 'objects_count': len(sc['objects']),
                 'objects': [
                     {
                         'track_id': o['track_id'],
                         'category': o['category'],
+                        'hand_owner': o.get('hand_owner'),
+                        'reidentified_count': o.get('reidentified_count', 0),
                         'box': o['best_box'],
                         'lifecycle': o['lifecycle'],
                         'ocr_labels': o.get('ocr_labels', []),
@@ -307,19 +289,42 @@ def observe(cfg: dict, out: Path) -> dict:
                 'palette': sc['environment']['editorial_palette_name'],
             },
             'creative_moments': compact_moments,
+            'silent20':sc.get('silent20',[]),
         }
 
+    import potential18
+    potential = potential18.analyze_pool_potential({k: v['lines'] for k, v in takes.items()}, scenes_full)
+    for k, v in takes.items():
+        if k in potential.get('by_take', {}):
+            v['scene_summary']['creative_potential'] = {
+                'overall_score': potential['by_take'][k]['overall_score'],
+                'tier': potential['by_take'][k]['tier'],
+                'strengths': potential['by_take'][k]['strengths'],
+            }
+
     (out / 'scenes18.json').write_text(json.dumps(scenes_full, ensure_ascii=False), 'utf8')
+    import design_refs19 as refs
+    if cfg.get('proofs'):
+        import proof19
+        proof19.contact(cfg['proofs'],out/'proofs19.jpg')
+    learned=refs.learn(teacher,examples,measured)
     return dict(
+        design19=refs.candidates(learned),
         measured=measured,
         teacher=lines,
         examples=examples,
         takes=takes,
+        creative_potential={
+            'ranked_takes': potential['ranked_takes'],
+            'retake_clusters': potential['retake_clusters'],
+            'pool_summary': potential['pool_summary'],
+        },
         model_audit=scene18.MODEL_AUDIT,
         technique_count=len(all_cards),
         asr=round(t1 - t0, 3),
         alignment_and_reverse=round(t2 - t1, 3),
-        sources_and_scene=round(time.time() - t2, 3),
+        sources_and_scene=round(time.time() - t_source, 3),
+        teacher_backend=json.loads((teacher/'audio206.json').read_text('utf8')).get('backend'),
     )
 
 
@@ -328,6 +333,10 @@ def decisions(data: dict, shots: list[dict], scenes_by_take: dict | None = None)
     import actions18
     from teach import simplified
 
+    if any('visual_span' in s for s in shots):
+        import editor206
+        if not all('visual_span' in s for s in shots):raise ValueError('无对白与语句分镜不能混写')
+        return editor206.silent_events(data,shots)
     scenes_by_take = scenes_by_take or {}
     events = []
     seen = set()
@@ -364,6 +373,11 @@ def decisions(data: dict, shots: list[dict], scenes_by_take: dict | None = None)
             max_len = 42 if x['focus'] == 'compose' else 18
             if not 1 <= len(label_txt) <= max_len or '\n' in label_txt or difflib.SequenceMatcher(None, simplified(raw), simplified(label_txt)).ratio() < 0.28:
                 raise ValueError('需核对字幕与原声一致性: ' + raw)
+            if x['focus']=='compose':
+                import narrative20
+                stated,displayed=narrative20.outcome(raw),narrative20.outcome(label_txt)
+                if stated in ('success','failure') and displayed!=stated:
+                    raise ValueError('字幕改变了原声成败含义，请核对原话')
             pages = [p.strip() for p in label_txt.split('|')] if x['focus'] == 'compose' else [label_txt]
             if any(not page or len(page) > 18 for page in pages):
                 raise ValueError('单页字幕不超过 18 字，长句请用 | 分页: ' + label_txt)
@@ -384,10 +398,12 @@ def decisions(data: dict, shots: list[dict], scenes_by_take: dict | None = None)
             x,
             lines=lines,
             _phrase=phrase,
+            _source_final208=b==len(src['lines'])-1,
             lesson=data['teacher'][int(x['reason'])],
             sample=data['examples'][int(x['demo'])],
         )
         if x['focus'] == 'compose':
+            e['_manual19']=bool(x.get('layers') or x.get('layers_json') not in (None,'[]') or x.get('actions'))
             compiled_layers, degraded_notes, sound_cues = actions18.compile_shot_actions(
                 e, scenes_by_take.get(x['take']), scenes_by_take
             )
@@ -426,8 +442,21 @@ def mix(cfg: dict, events: list[dict], out: Path) -> int:
     for idx, e in enumerate(events):
         k = e['take']
         if k not in audio:
-            audio[k] = decode(cfg['files'][k])
+            if 'visual_span' in e:
+                exists=sp.check_output(['ffprobe','-v','error','-select_streams','a:0','-show_entries','stream=index','-of','csv=p=0',str(cfg['files'][k])]).strip()
+                audio[k]=decode(cfg['files'][k]) if exists else np.zeros(0,'f')
+            else:audio[k] = decode(cfg['files'][k])
         raw = audio[k]
+        if 'visual_span' in e:
+            a,b=e['start'],e['end']
+            e['at']=pos
+            w=np.zeros((b-a)*1600,'f')
+            buf=raw[a*1600:b*1600]
+            w[:len(buf)]=buf
+            if not idx or events[idx-1]['end']!=a:w[:240]*=np.linspace(0,1,240)
+            if idx+1==len(events) or events[idx+1]['start']!=b:w[-240:]*=np.linspace(1,0,240)
+            parts.append(w);pos+=b-a
+            continue
         n = len(raw) // 1600
         power = np.mean(np.abs(raw[:n * 1600].reshape(-1, 1600)), axis=1)
 
@@ -481,11 +510,30 @@ def mix(cfg: dict, events: list[dict], out: Path) -> int:
         prev = events[idx - 1] if idx else None
         nxt = events[idx + 1] if idx + 1 < len(events) else None
         linked = lambda x, y: x and y and x['take'] == y['take'] and x['last'] + 1 == y['first'] and abs(x['lines'][-1][1] - y['lines'][0][0]) < 0.22
-        if linked(prev, e):
+        if e.get('arc') and not linked(prev,e) and e['first']>0 and e.get('_phrase'):
+            # Non-contiguous edit: avoid a fragment of the prior speaker.
+            # Only move into a sustained dip before the next voiced onset.
+            lo=max(0,first-1)
+            hi=min(n-2,b-9,first+min(11,max(4,round((b-first)*.32))))
+            if hi>lo:
+                peak=max(power[lo:hi+2])
+                gaps=[j for j in range(lo,hi) if power[j:j+2].max()<max(floor,.23*peak)
+                      and power[j+2:min(b,j+7)].max()>.38*peak]
+                if gaps and (power[a:first+1].max() if a<=first else 0)>max(floor,.3*peak):
+                    a=max(a,gaps[0])
+        if linked(prev, e) or (prev and prev['take']==k and prev['last']+1==e['first'] and a<prev['end']):
             a = prev['end']
         if linked(e, nxt):
             b = min(n, round(15 * (e['lines'][-1][1] + nxt['lines'][0][0])))
         # Hold a final natural response, but never pull a new utterance into the edit.
+        if idx==len(events)-1 and e.get('direction208') and e.get('_source_final208') and 0<n-b<=24:
+            # Keep breath and unvoiced finals. Stop at a fresh attack after silence.
+            noise=max(.00024,float(np.percentile(power,10))*1.8)
+            quiet=0
+            for j in range(b,min(n-1,b+15)):
+                if quiet>=3 and power[j]>max(.002,noise*2.6):break
+                quiet=quiet+1 if power[j]<=noise else 0
+                b=j+1
         if idx==len(events)-1 and e.get('intent')=='reaction':
             for j in range(b,min(n,b+9)):
                 if power[j]>max(.003,floor*2):break
@@ -506,11 +554,13 @@ def mix(cfg: dict, events: list[dict], out: Path) -> int:
     if pos / 30.0 > cfg['limit']:
         raise ValueError('超过 Skill 时长上限')
 
-    if any(e.get('_phrase') for e in events):
+    import brief11
+    if any(e.get('_phrase') or (e.get('focus')=='compose' and brief11.enabled(e)) for e in events):
         import pulse18
         from direct18 import direct
         cache_dir=out.parent if out.name=='_preview_audio' else out
-        direct(events,cfg.get('scenes',{}),cfg['files'],cache_dir/'tracking187')
+        import frames207
+        frames207.stage(cfg,events,cache_dir,lambda:direct(events,cfg.get('scenes',{}),cfg['files'],cache_dir/'tracking188'))
     voice_track = np.concatenate(parts).astype(np.float32)
     sfx_track = np.zeros_like(voice_track)
     bgm_track = np.zeros_like(voice_track)
@@ -518,9 +568,9 @@ def mix(cfg: dict, events: list[dict], out: Path) -> int:
     # A previous explicit mix must not leak stems into a new voice-only project.
     for stale in ('sfx.raw','bgm.raw'):
         (out/stale).unlink(missing_ok=True)
-    # Synthesize subtle studio-grade causal SFX cues (air whoosh on pullback, soft tactile pop on object/punch)
+    # M18.8 Audio Policy: All synthesized SFX deferred/muted unless allow_sfx=True is explicitly requested.
     last_sfx_t = -10.0
-    for e in events:
+    for e in (events if cfg.get('allow_sfx') else ()):
         cues = list(e.get('sound_cues') or [])
         if e.get('cue', 'none') != 'none':
             cues.append({'kind': e['cue'], 'offset': 0.0, 'gain': 1.0})
@@ -703,6 +753,11 @@ def _load_scenes(out: Path) -> dict:
     return json.loads(sf.read_text('utf8')) if sf.is_file() else {}
 
 
+def picture_scale(e):
+    if e.get('visual_span'):
+        return 'scale=1080:1920:flags=lanczos:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=0x101114'
+    return 'scale=1080:1920:flags=lanczos'
+
 def preview(cfg: dict, out: Path) -> dict:
     """Render local keyframe storyboard preview (NO full video render!) + 4-way aesthetic/occlusion check."""
     import cv2 as cv
@@ -724,9 +779,17 @@ def preview(cfg: dict, out: Path) -> dict:
     for f in tmp.glob('*.raw'):
         if f.name!='voice.raw':f.unlink(missing_ok=True)
 
-    audit = actions18.audit_aesthetics(events, scenes_by_take)
+    import review188
+    import layout19
+    layout19.prepare(cfg,index_data,events)
+    import review20
+    audit = review20.review(events,scenes_by_take)
+    stamp = approval188.receipt(cfg,out,events)
     tiles = []
     preview_frames_meta = []
+    import cut20
+    windows=cut20.Window(events)
+    cut_tiles={}
 
     for idx, e in enumerate(events):
         k = e.get('picture_take',e['take'])
@@ -737,32 +800,42 @@ def preview(cfg: dict, out: Path) -> dict:
         if e.get('pulse',{}).get('window'):
             a,b=e['pulse']['window']
             sample_rel=sorted(set([sample_rel[0],sample_rel[-1],round((a+.18)*30),round((a+b)*15)]))
+        special=e.get('layout19',{}).get('presenter11',{})
+        sample_rel.extend(cut20.samples(idx,len(events),n))
+        sample_rel.extend(e.get('decision20',{}).get('review_frames',[]))
+        if special.get('title'):sample_rel.extend([special['title']['start']+4,special['title']['end']-9])
+        if e.get('space20',{}).get('method')=='space':
+            plan=e['space20']
+            sample_rel.extend([plan['shift'],plan['shift']+plan['enter']//2])
+        if special.get('step'):sample_rel.extend([round(.36*n),round(.55*n)])
         sample_rel=sorted({max(0,min(n-1,j)) for j in sample_rel})
         draw_fn = compose18.scene(e, cfg['font'], cfg) if e['focus'] == 'compose' else scene(e, cfg['font'])
-        sub_labels = [
-            (round(a * 30) - e['start'], round(b * 30) - e['start'], label(txt, cfg['font'], min(60, 920 // max(1, len(txt))), '#fffdf9', 3))
+        sub_labels = layout19.captions(e) if e.get("layout19") else [
+            (round(a * 30) - e['start'], round(b * 30) - e['start'], label(txt, cfg['font'], min(60, 920 // max(1, len(txt))), '#fffdf9', 3),dict(cy=1420))
             for a, b, txt in e['lines']
         ]
-        chain = 'scale=1080:1920:flags=lanczos' + (',' + cfg['chains'][k] if cfg.get('chains', {}).get(k) else '')
-        for fi in sample_rel:
+        chain = picture_scale(e) + (',' + cfg['chains'][k] if cfg.get('chains', {}).get(k) else '')
+        import frames207
+        samples207=frames207.read(e,sample_rel) if '_raw207' in e else cut20.decode(cfg['files'][k],e.get('picture_start',e['start']),sample_rel,chain)
+        for fi,im in samples207:
             ts = (e.get('picture_start',e['start']) + fi) / 30.0
-            raw = sp.check_output([
-                'ffmpeg', '-v', 'error', '-nostdin', '-ss', f'{ts:.3f}', '-i', cfg['files'][k],
-                '-frames:v', '1', '-vf', chain, '-pix_fmt', 'bgr24', '-f', 'rawvideo', '-',
-            ])
-            im = np.frombuffer(raw, np.uint8).reshape(1920, 1080, 3).copy()
-            # Prime 1 earlier frame if optical flow follow is active so preview shows stabilized composition
             im_out = draw_fn(im, fi)
-            for sa, sb, slbl in sub_labels:
+            for sa, sb, slbl, style in sub_labels:
                 if sa <= fi < sb:
-                    paste(im_out, slbl, 540, 1420)
+                    paste(im_out, slbl, style.get("cx",540), style["cy"])
                     break
             thumb = cv.resize(im_out, (270, 480), interpolation=cv.INTER_AREA)
+            windows.add(e['at']+fi,im_out)
+            if fi in (0,n-1):cut_tiles[e['at']+fi]=thumb.copy()
             cv.rectangle(thumb, (0, 0), (270, 28), (16, 15, 22), -1)
             cv.putText(thumb, f'S{idx + 1:02d} {k} +{fi / 30:.2f}s', (8, 20), cv.FONT_HERSHEY_SIMPLEX, 0.52, (120, 238, 255), 1, cv.LINE_AA)
             tiles.append(thumb)
             preview_frames_meta.append({'shot': idx + 1, 'take': k, 'rel_s': round(fi / 30.0, 2), 'source_s': round(ts, 2)})
 
+    cuts=windows.finish(audit)
+    if cuts:
+        strip=np.vstack([np.hstack([cut_tiles[r['cut']-1],cut_tiles[r['cut']]]) for r in cuts[:24]])
+        (out/'cuts20.jpg').write_bytes(cv.imencode('.jpg',strip,[int(cv.IMWRITE_JPEG_QUALITY),94])[1])
     cols = min(6, max(2, len(tiles)))
     while len(tiles) % cols:
         tiles.append(np.zeros_like(tiles[0]))
@@ -772,6 +845,7 @@ def preview(cfg: dict, out: Path) -> dict:
     clean_events = [{k: v for k, v in e.items() if not str(k).startswith('_')} for e in events]
     payload = {
         'status': 'preview_ready',
+        'approval': stamp,
         'estimated_duration_s': round(total_frames / 30.0, 2),
         'estimated_frames': total_frames,
         'aesthetic_audit': audit,
@@ -782,6 +856,10 @@ def preview(cfg: dict, out: Path) -> dict:
                 'take': e['take'],
                 'actions': e.get('actions', []),
                 'pulse': e.get('pulse', {}),
+                'layout19': e.get('layout19'),
+                'decision20':e.get('decision20'),
+                'proof19':e.get('proof19'),
+                'evidence19': e.get('evidence19'),
                 'layers_count': len(e.get('layers', [])),
                 'degraded_notes': e.get('degraded_notes', []),
             }
@@ -805,9 +883,14 @@ def perform(cfg: dict, out: Path) -> dict:
     index_data = read(out / 'index.json')
     scenes_by_take = _load_scenes(out)
     cfg = dict(cfg, scenes=scenes_by_take)
+    import review188
     events = decisions(index_data, cfg['shots'], scenes_by_take)
     total = mix(cfg, events, out)
-    aesthetic_audit = actions18.audit_aesthetics(events, scenes_by_take)
+    import layout19
+    layout19.prepare(cfg,index_data,events)
+    import review20
+    aesthetic_audit = review20.review(events,scenes_by_take)
+    approval188.check_plan(cfg,out,events,aesthetic_audit)
     mixed = time.time()
     project = project18.Project(out, cfg['font']) if all(e['focus'] == 'compose' for e in events) else None
     dest = out / 'review.mp4'
@@ -825,7 +908,7 @@ def perform(cfg: dict, out: Path) -> dict:
         for e in events:
             k = e.get('picture_take',e['take'])
             n = e['end'] - e['start']
-            chain = 'fps=30,scale=1080:1920:flags=lanczos,' + cfg['chains'][k] + ',tpad=stop_mode=clone:stop_duration=0.1'
+            chain = ','.join(x for x in ('fps=30',picture_scale(e),cfg['chains'][k],'tpad=stop_mode=clone:stop_duration=0.1') if x)
             dec = [
                 'ffmpeg', '-v', 'error', '-nostdin', '-threads', '4',
                 '-ss', str(e.get('picture_start',e['start']) / 30.0), '-i', cfg['files'][k], '-an',
@@ -840,9 +923,10 @@ def perform(cfg: dict, out: Path) -> dict:
             draw = compose18.scene(e, cfg['font'], cfg, plane_sink=sink if project else None) if e['focus'] == 'compose' else scene(e, cfg['font'])
             if project:
                 project.start(e)
-            with sp.Popen(dec, stdout=sp.PIPE) as reader:
+            import frames207
+            with frames207.source(e,dec) as reader:
                 for i in range(n):
-                    buf = reader.stdout.read(1080 * 1920 * 3)
+                    buf = reader.read(1080 * 1920 * 3)
                     if len(buf) != 1080 * 1920 * 3:
                         raise ValueError('源帧不足 ' + k)
                     im = np.frombuffer(buf, np.uint8).reshape(1920, 1080, 3).copy()
@@ -850,20 +934,23 @@ def perform(cfg: dict, out: Path) -> dict:
                     if project:
                         project.write_planes(plane_holder[0] if plane_holder[0] is not None else im, plane_holder[1], im)
                         project.draw(im, i)
-                    enc.stdin.write(im.tobytes())
+                    enc.stdin.write(memoryview(np.ascontiguousarray(im)))
                 if project:
                     project.close_shot()
-                if reader.wait():
-                    raise ValueError('解码失败')
+
         enc.stdin.close()
         if enc.wait():
             raise ValueError('导出失败')
 
+    import frames207
+    frames207.release(events)
     if project:
         project.finish(total, events)
     encoded = time.time()
     (out / 'audio.raw').unlink(missing_ok=True)
 
+    import cut20
+    windows=cut20.Window(events,encoded=True)
     cap = cv.VideoCapture(str(dest))
     count = 0
     tiles = []
@@ -873,7 +960,9 @@ def perform(cfg: dict, out: Path) -> dict:
         if not ok:
             break
         small = cv.resize(im, (162, 288), interpolation=cv.INTER_AREA)
+        windows.add(count,im)
         if small.mean() < 2:
+            cap.release()
             raise ValueError('检测到黑帧')
         if count % 30 == 12:
             tiles.append(small)
@@ -881,6 +970,10 @@ def perform(cfg: dict, out: Path) -> dict:
     cap.release()
 
     duration = float(sp.check_output(['ffprobe', '-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=duration', '-of', 'csv=p=0', str(dest)]))
+    cuts=windows.finish(aesthetic_audit)
+    (out/'encoded_cuts20.json').write_text(json.dumps(cuts,ensure_ascii=False,indent=2),'utf8')
+    if any(row['errors'] for row in cuts):
+        raise ValueError('导出后切点复核失败，请查看 encoded_cuts20.json')
     if count != total or abs(duration - total / 30.0) > 0.05:
         raise ValueError('音画时长不一致')
     if not tiles:
@@ -891,7 +984,7 @@ def perform(cfg: dict, out: Path) -> dict:
 
     clean_events = [{k: v for k, v in e.items() if not str(k).startswith('_')} for e in events]
     decision_record = {
-        'workflow': 'M18.7 Creative Studio',
+        'workflow': 'M20-dev',
         'preview_rounds_before_render': cfg.get('preview_rounds', 0),
         'total_wall_seconds': round(time.time() - float(cfg.get('observe_started', t0)), 3),
         'render_stage_seconds': {
@@ -904,6 +997,7 @@ def perform(cfg: dict, out: Path) -> dict:
             {
                 'shot': idx + 1,
                 'take': e['take'],
+                'picture_take': e.get('picture_take', e['take']),
                 'sentences': [e['first'], e['last']],
                 'captions': e['captions'],
                 'reference_demo_id': e['demo'],
@@ -911,8 +1005,13 @@ def perform(cfg: dict, out: Path) -> dict:
                 'teacher_quote': e['lesson'][2] if isinstance(e.get('lesson'), list) and len(e['lesson']) >= 3 else '',
                 'seen_in_reference': e['seen'],
                 'transfer_rationale': e['why'],
+                'pulse': e.get('pulse', {}),
                 'composable_actions': e.get('actions', []),
                 'degraded_or_fallback_notes': e.get('degraded_notes', []),
+                'layout19': e.get('layout19'),
+                'evidence19': e.get('evidence19'),
+                'decision20':e.get('decision20'),
+                'proof19':e.get('proof19'),
                 'compiled_layers': e.get('layers', []),
                 'matte_frames': e.get('matte_frames', 0),
                 'tracked_frames': e.get('tracked', 0),
@@ -934,3 +1033,4 @@ def perform(cfg: dict, out: Path) -> dict:
         encode=round(encoded - mixed, 3),
         review=round(time.time() - encoded, 3),
     )
+

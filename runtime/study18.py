@@ -25,7 +25,7 @@ import cv2 as cv
 import numpy as np
 from tokens18 import fit_easing_curve
 
-STUDY_REV = 'study18-v2.1'
+STUDY_REV = 'study209-fidelity1'
 ROOT = Path(__file__).resolve().parents[1]
 CACHE_DIR = ROOT / 'MediaIntelligence' / 'study18'
 
@@ -253,7 +253,8 @@ def learn(folder: Path, lines: list[list], examples: list[dict], reference_path:
     cache_file = None
     if reference_path and Path(reference_path).is_file():
         rp = Path(reference_path)
-        ref_sig = hashlib.sha256(f'{STUDY_REV}:{rp}:{rp.stat().st_size}:{rp.stat().st_mtime_ns}:{len(examples)}'.encode()).hexdigest()[:24]
+        with rp.open('rb') as src: digest=hashlib.file_digest(src,'sha256').hexdigest()
+        ref_sig=hashlib.sha256(json.dumps([STUDY_REV,digest,lines,examples],sort_keys=True).encode()).hexdigest()[:24]
         ref_tag = rp.stem[:16] + '-' + ref_sig[:8]
         cache_file = CACHE_DIR / f'{ref_sig}.json'
         if cache_file.is_file():
@@ -304,13 +305,29 @@ def learn(folder: Path, lines: list[list], examples: list[dict], reference_path:
     seen_hashes: list[tuple[int, np.ndarray]] = []
     cards = []
 
-    for idx_e, e in enumerate(examples):
+    # Decode one window ahead. Keep replay detection, mattes and insertion in source order.
+    def windows():
+        import concurrent.futures as futures
+        if not reference_path or not Path(reference_path).is_file():
+            for e in examples:yield e,None
+            return
+        def read_one(e):
+            end=float(e['end'])
+            start=max(0.,round(end-3.6,2))
+            return _decode_window(reference_path,start,max(.8,round(end-start+.2,2)),fps=10.,w=216,h=384)
+        with futures.ThreadPoolExecutor(max_workers=1) as pool:
+            pending=pool.submit(read_one,examples[0]) if examples else None
+            for j,item in enumerate(examples):
+                ready=pending.result()
+                if j+1<len(examples):pending=pool.submit(read_one,examples[j+1])
+                yield item,ready
+    for idx_e, (e,decoded) in enumerate(windows()):
         end_t = float(e['end'])
         start_t = max(0.0, round(end_t - 3.6, 2))
         dur_t = max(0.8, round(end_t - start_t + 0.2, 2))
         if reference_path and Path(reference_path).is_file():
             fps_w = 10.0
-            seq = _decode_window(reference_path, start_t, dur_t, fps=fps_w, w=216, h=384)
+            seq = decoded
         else:
             fps_w = 1.0 / 0.6
             seq = np.stack([cv.resize(read_tile(i), (216, 384)) for i in e['frames']]) if e.get('frames') else np.zeros((0, 384, 216, 3), np.uint8)
@@ -378,9 +395,10 @@ def learn(folder: Path, lines: list[list], examples: list[dict], reference_path:
         burst = demo_seq[b0:b1]
         burst_grays = grays[b0:b1]
         burst_mattes = []
+        # Reference fidelity path. Match baseline resolution and sequential state within this reference.
         for bf in burst:
-            m_full = rvm(cv.resize(bf, (1080, 1920), interpolation=cv.INTER_LINEAR))
-            burst_mattes.append(cv.resize(m_full, (W, H), interpolation=cv.INTER_AREA))
+            m_full=rvm(cv.resize(bf,(1080,1920),interpolation=cv.INTER_LINEAR))
+            burst_mattes.append(cv.resize(m_full,(W,H),interpolation=cv.INTER_AREA))
 
         fg_scales, bg_scales, lower_scales, stages = [], [], [], []
         rim_scores = []
