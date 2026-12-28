@@ -20,56 +20,40 @@ import math
 import re
 from tokens18 import EDITORIAL_PALETTES
 
-ACTION_CATALOG = {
-    # 1. 人物
-    'person_freeze':       {'category': 'person',     'label': '人物定格',     'needs': 'person'},
-    'person_isolate':      {'category': 'person',     'label': '人物抽离',     'needs': 'matte'},
-    'person_outline':      {'category': 'person',     'label': '轮廓强调',     'needs': 'matte_or_object'},
-    'person_advance':      {'category': 'person',     'label': '人物前移',     'needs': 'matte'},
-    # 2. 空间
-    'bg_pullback':         {'category': 'space',      'label': '背景后退',     'needs': 'matte'},
-    'parallax_drift':      {'category': 'space',      'label': '视差运动',     'needs': 'matte'},
-    'space_expand':        {'category': 'space',      'label': '空间展开',     'needs': 'matte'},
-    'local_dof':           {'category': 'space',      'label': '局部景深',     'needs': 'matte'},
-    # 3. 商品
-    'object_extract':      {'category': 'product',    'label': '实物提取',     'needs': 'object'},
-    'object_showcase':     {'category': 'product',    'label': '独立陈列',     'needs': 'object'},
-    'hand_follow_pop':     {'category': 'product',    'label': '跟手出现',     'needs': 'hand'},
-    'multi_object_array':  {'category': 'product',    'label': '多商品排列',   'needs': 'multi_object'},
-    # 4. 文字
-    'behind_giant_type':   {'category': 'typography', 'label': '人物背后大字', 'needs': 'matte'},
-    'along_object_type':   {'category': 'typography', 'label': '沿物体排版',   'needs': 'object'},
-    'occluded_interleave': {'category': 'typography', 'label': '遮挡穿插',     'needs': 'matte'},
-    'token_emphasis':      {'category': 'typography', 'label': '分词强调',     'needs': 'voice'},
-    # 5. 镜头
-    'action_follow':       {'category': 'camera',     'label': '动作跟随',     'needs': 'hand_or_object'},
-    'gaze_lead':           {'category': 'camera',     'label': '视线引导',     'needs': 'person'},
-    'detail_focus':        {'category': 'camera',     'label': '局部聚焦',     'needs': 'any'},
-    'emotion_push_pull':   {'category': 'camera',     'label': '情绪推拉',     'needs': 'person'},
-    # 6. 转场
-    'action_match_cut':    {'category': 'transition', 'label': '动作匹配',     'needs': 'any'},
-    'occlusion_wipe':      {'category': 'transition', 'label': '遮挡转场',     'needs': 'any'},
-    'gesture_wipe':        {'category': 'transition', 'label': '手势擦除',     'needs': 'hand'},
-    'object_relay':        {'category': 'transition', 'label': '对象接力',     'needs': 'object'},
-    # 7. 情绪
-    'sudden_freeze':       {'category': 'emotion',    'label': '突然静止',     'needs': 'any'},
-    'rhythm_break':        {'category': 'emotion',    'label': '节奏中断',     'needs': 'voice'},
-    'contrast_drop':       {'category': 'emotion',    'label': '反差回落',     'needs': 'any'},
-    'reaction_hold':       {'category': 'emotion',    'label': '反应镜头',     'needs': 'person'},
-    # 8. 信息
-    'before_after_split':  {'category': 'info',       'label': '前后对照',     'needs': 'comparison'},
-    'multi_view_grid':     {'category': 'info',       'label': '多画面并列',   'needs': 'multi_moment'},
-    'evidence_magnify':    {'category': 'info',       'label': '局部证据放大', 'needs': 'object_or_roi'},
-}
+from catalog21 import ACTION_CATALOG
+
+def verified_targets212(moment: dict, window=None) -> list[dict]:
+    """Use only the current sentence's individually observed, safe source frames."""
+    if not moment.get('has_verified_object'):
+        return []
+    by_id = {}
+    for obj in moment.get('active_objects') or ():
+        key, box, t = obj.get('track_id'), obj.get('box'), obj.get('showcase_t')
+        if not key or obj.get('verified206') is not True or obj.get('ocr_labels'):
+            continue
+        if re.search(r'phone|screen|card|document|laptop|person|paper|book|monitor|handheld_product|手机|证件|文[件档]|屏幕',
+                     str(obj.get('category')),re.I):
+            continue
+        if not isinstance(box,(list,tuple)) or len(box)!=4:
+            continue
+        if not all(type(x) in (int,float) and math.isfinite(x) for x in [*box,t]):
+            continue
+        x,y,w,h=box
+        if min(x,y,t)<0 or min(w,h)<=0 or x+w>1.0001 or y+h>1.0001:
+            continue
+        if any(not (span[0] <= t < span[1]) for span in (moment.get('span'),window) if span):
+            continue
+        by_id.setdefault(key, obj)
+    return list(by_id.values())
 
 
 def filter_executable_actions(moment: dict, scene_info: dict) -> list[str]:
     """Pre-filter actions that have genuine visual/audio evidence in this moment (for Weak-Model safety)."""
     matte_ok = 0.12 <= float(moment.get('matte_coverage', scene_info.get('person', {}).get('matte_coverage', 0.0))) <= 0.90
     has_person = bool(scene_info.get('person', {}).get('present', True))
-    has_obj = bool(moment.get('has_verified_object') or scene_info.get('has_verified_object'))
-    multi_obj = len(scene_info.get('objects', [])) >= 2
-    has_hand = bool(moment.get('has_hand_motion') or scene_info.get('has_hand_motion'))
+    targets = verified_targets212(moment)
+    has_obj, multi_obj = bool(targets),len(targets)>=2
+    has_hand = bool(moment.get('has_hand_motion'))
 
     allowed = []
     for name, meta in ACTION_CATALOG.items():
@@ -78,12 +62,12 @@ def filter_executable_actions(moment: dict, scene_info: dict) -> list[str]:
             need in ('any', 'voice')
             or (need == 'person' and has_person)
             or (need == 'matte' and matte_ok)
-            or (need == 'matte_or_object' and (matte_ok or has_obj))
+            or (need == 'matte_or_object' and matte_ok)
             or (need == 'object' and has_obj)
             or (need == 'multi_object' and multi_obj)
             or (need == 'hand' and has_hand)
             or (need == 'hand_or_object' and (has_hand or has_obj))
-            or (need == 'object_or_roi' and (has_obj or has_hand))
+            or (need == 'object_or_roi' and has_obj)
             or (need == 'comparison' and float(scene_info.get('duration', 0)) >= 3.0)
             or (need == 'multi_moment' and len(scene_info.get('creative_moments', [])) >= 2)
         )
@@ -137,7 +121,9 @@ def compile_shot_actions(shot: dict, scene_info: dict | None, all_scenes: dict |
     # Locate matching creative moment for causal anchors & safe zones
     first_idx = int(shot.get('first', 0))
     moments = scene_info.get('creative_moments', [])
-    moment = next((m for m in moments if m.get('sentence_index') == first_idx), moments[0] if moments else {})
+    moment = next((m for m in moments if m.get('sentence_index') == first_idx), {})
+    if shot.get('choices212') and not moment and any(x not in ('sudden_freeze','contrast_drop','detail_focus') for x in requested):
+        raise ValueError('该原句缺少可编译的动作观测')
     safe = moment.get('safe_zones') or scene_info.get('environment', {}).get('depth_planes', {}).get('default_safe_zones') or {}
     behind_band = safe.get('behind_head_band', {})
     top_touch = bool(safe.get('edge_flags', {}).get('top_touch', False))
@@ -155,6 +141,14 @@ def compile_shot_actions(shot: dict, scene_info: dict | None, all_scenes: dict |
         for o in scene_info.get('objects', [])
         if o['lifecycle']['first_seen_t'] <= shot_end_s + 0.3 and o['lifecycle']['handoff_or_exit_t'] >= shot_start_s - 0.3
     ]
+    if shot.get('choices212'):
+        active_objs = verified_targets212(moment, (shot_start_s, shot_end_s))
+        for action in requested:
+            needs = ACTION_CATALOG[action]['needs']
+            if (needs in ('object','object_or_roi') and not active_objs or
+                    needs == 'multi_object' and len(active_objs)<2 or
+                    needs == 'hand_or_object' and not (active_objs or moment.get('has_hand_motion'))):
+                raise ValueError('实物不在该句实际入选的画面中，需复核对象与截取范围')
     hand_pt = moment.get('hand_anchor')
     gaze_vec = scene_info.get('person', {}).get('gaze', {}).get('vector', [0.0, 0.0])
 

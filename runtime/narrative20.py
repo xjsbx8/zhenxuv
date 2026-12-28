@@ -196,6 +196,8 @@ def finish(events):
             if g209['mode']=='pair':d['benefit']='同一原片的真实接触帧与当前连续画面并置，只表示时间先后'
             elif g209['mode']=='detail':d['benefit']='展示同一时刻的局部变化，只放大真实画面，不作效果承诺'
             d['review_frames']=sorted(set(d['review_frames']+[g209['start'],g209.get('cue',(g209['start']+g209['end'])//2),g209['end']]))
+        import ensemble212
+        ensemble212.finish(e,d)
         d['needs_review']=bool(d['risks'])
         if d.get('motion') and 'output_frame' in d['motion']:
             hit=d['motion']['output_frame']-e['at']

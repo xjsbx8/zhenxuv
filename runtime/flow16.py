@@ -2,14 +2,14 @@
 import time,json,uuid,base64
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-import finish16,render_book as book
+import creative21,finish16,render_book as book
 
 def install(e):
     box=e.obj(dict.fromkeys(('x','y','w','h','start','end'),e.N),['x','y','w','h','start','end'])
     e.tool('dedup','默认关闭。仅本轮用户明确要求视频去重才传 enabled=true 和原话 user_request。source 绝对路径，image 指定图片默认叠加 1%，sample=true 低运动随机抽帧补帧。pip 为归一化矩形及起止秒。仅导出副本。',
            dict(source=e.S,image=e.S,enabled=e.B,user_request=e.S,opacity=e.N,sample=e.B,seed=e.I,pip=box),['enabled','user_request','source'])
-    e.tool('flow','统一任务入口。catalog 查看分组或传 tool 查参数。plan 预检，run 连续单帧取证与只读查询并行，写操作按序执行 steps（args_json 是参数对象的 JSON 字符串），status 用 job 查进度。看图/阻断即停。去重仅用户本次明确要求时作为末步，source 可用 @render 取紧邻的 frame_render 结果。',
-           dict(action=e.enum('catalog','plan','run','status'),tool=e.S,job=e.S,steps=e.array_of(e.obj(dict(tool=e.S,args_json=e.S),['tool']))),['action'])
+    e.tool('flow',creative21.GUIDE+' capabilities 查原生动作与条件，audit 加 job 查合成记录。catalog 查看分组或传 tool 查参数。plan 预检，run 连续单帧取证与只读查询并行，写操作按序执行 steps（args_json 是参数对象的 JSON 字符串），status 用 job 查进度。看图/阻断即停。去重仅用户本次明确要求时作为末步，source 可用 @render 取紧邻的 frame_render 结果。',
+           dict(action=e.enum('catalog','plan','run','status','route','create','capabilities','audit'),tool=e.S,job=e.S,phase=e.S,args_json=e.S,speakers=e.array_of(e.S),screens=e.array_of(e.S),skill_path=e.S,reference=e.S,scene=e.enum('auto','off','ecommerce'),user_request=e.S,approved=e.B,wait_seconds=e.I,steps=e.array_of(e.obj(dict(tool=e.S,args_json=e.S),['tool']))),['action'])
 
 def check(e,steps):
     if not 1<=len(steps)<=12:raise ValueError('一次 1–12 步')
@@ -51,11 +51,15 @@ def session(e):
 
 def command(e,a):
     op=a['action']
+    if op in ('route','create'):return creative21.dispatch(e,a)
+    if set(a)-{'action','tool','job','steps'}:raise ValueError('请使用 route 或 create 传递单项任务')
+    if op=='capabilities':return creative21.capabilities(e)
+    if op=='audit':return creative21.audit(e,a.get('job',''))
     if op=='catalog':
         if 'tool' in a:return e.tools[a['tool']]
         groups={k:list(v) for k,v in e.TOOL_GROUPS.items()}
         groups['other']=sorted(set(e.tools).difference(*groups.values()))
-        return dict(groups=groups,total=len(e.tools))
+        return dict(groups=groups,total=len(e.tools),gateway21=sorted(set(e.tools)-creative21.BLOCKED),guide=creative21.GUIDE)
     root=e.PROJECTS/'Flow16'
     job=a.get('job',uuid.uuid4().hex)
     if not job or len(job)>64 or not job.isascii() or not job.replace('-','').replace('_','').isalnum():raise ValueError('job 格式错误')
@@ -69,7 +73,7 @@ def command(e,a):
             res=e._call_serial('frame_flash',dict(action='wait',job=info['flash_job'],wait_seconds=1))
             row=json.loads(res['content'][0]['text'])
             if row.get('status')=='running':return info
-            info.update(state='review' if row.get('status') in ('indexed','prepared','review','review_required') else 'blocked',updated=time.time())
+            info.update(state='review' if row.get('status') in ('indexed','prepared','review','review_required','m18_indexed','m18_preview_ready') else 'blocked',updated=time.time())
             book.mc.write(file,info)
             return dict(content=[dict(type='text',text=json.dumps(info,ensure_ascii=False))]+res['content'])
         if info.get('state')!='running':return info

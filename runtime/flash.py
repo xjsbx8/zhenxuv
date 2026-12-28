@@ -5,9 +5,9 @@ import taste,editorial_arc
 import commerce_skill as commerce
 import kimi_flash, decisions175
 import render_book as book
-from media_color import write,sha256
+from media_color import write as _atomic_write, sha256
 
-GUIDE=('口播优先 scan → direct。电商创作 scan 传 user_request 自动选内置 Skill，后续省略 skill_path。其余任务 scan 传用户上传的 skill_path、speakers 和可选 screens。仅在用户明确授权本次捕风历史检索和补录时，scan 可同时传 auto_history=true、approved=true 和 history_root 安装目录。按缺镜自动取证，无需另外 history 或重扫。'
+GUIDE=('实拍、口播配录屏优先 frame_flow create。指定快剪或历史补录用 scan → direct。电商创作 scan 传 user_request 自动选内置 Skill，后续省略 skill_path。其余任务 scan 传用户上传的 skill_path、speakers 和可选 screens。仅在用户明确授权本次捕风历史检索和补录时，scan 可同时传 auto_history=true、approved=true 和 history_root 安装目录。按缺镜自动取证，无需另外 history 或重扫。'
        'indexed 先看图、lines、gaps 与 Skill，再 direct 传 job、原 skill_path、approved=true、citations、rationale、brief_json。禁止猜测证据，缺画面保留真人。review 直接检查审片图、auto_review、corrections 并交付，不再渲染。'
        'running 只 wait 同一 job，勿新建、写脚本、开网页。历史改动用 correction_job，局部返修 patch。手动补录 record 须明确授权区域。兼容旧 prepare → finish，prepared 需先看图。')
 if sys.platform=='darwin':
@@ -20,7 +20,7 @@ def install(e):
         rect=arr(e.N),chain20=S,origin=S,source_ms=e.I,label=S,context=S),['id','source','digest','subject','aspect','role','seen','privacy','visible'])
     proof=e.obj(dict(source=S,object_id=S,rect=arr(e.N),highlight=arr(e.N)),['source','object_id'])
     m18_shot=e.obj(dict(focus20=S,question20=S,action20=e.obj(dict(take=S,kind=S,source_ms=e.I),['take','kind','source_ms']),presentation=e.enum("auto","classic"),proof19=arr(proof),heading19=arr(S),take=S,first=e.I,last=e.I,demo=e.I,reason=e.I,seen=S,why=S,captions=arr(S),actions=arr(S),keyword=S,sub_keyword=S,group_keyword=S,emotion=S,anchor=S,intent=S,evidence_take=S,auto_direct=e.B,enable_sfx=e.B,easing=S,outline_style=e.enum('solid','glow','dashed'),layers_json=S,focus=e.enum('still','action','isolate','compose')),['take','first','last','demo','reason','seen','why','captions'])
-    e.tool('flash','M20 先核对来源，预审将图片事实登记在 objects20，可选 quote 绑定唯一原话，由系统根据关系选画面，proof19 用 source 与 object_id 引用，跨镜过程按不同原话共用 chain20，严禁按导入顺序猜测。m18_preview 的 brief 可传 presentation=classic 回旧版，evidence 数组用 quote 唯一原话绑定 proof19，可选 heading19；三图按原图、过程、结果，先看图再绑定。m18_observe 可选 screens 只传静帧 JPG/PNG。shots 可选 proof19 数组，每项 source 为 P01 等编号，rect 原图归一化 xywh，highlight 相对 rect，双图按顺序对比。heading19 为证据镜头的一至两行短标题。自动编导，m18_preview 省略 shots 即可，brief.corrections 可选校字，核准后 m18_perform 也省略 shots。手动模式支持自动跟手和分层。只交 intent、anchor、keyword 时自动编排，demonstrate 可用 evidence_take 关联同组无口播实拍，自动选择画面入点。reaction 保留原景，不加音效。M18 场景化多图层创作流：m18_observe(传 speakers、reference、电商 user_request 或 skill_path) → m18_preview(传 job、shots 语义动作组合，免手算坐标生成局部关键帧与遮挡审美校验) → m18_perform(传 job、shots、approved=true 唯一正式渲染并生成 1.1.1 多图层独立工程)。专业剪辑用 editor + 成片 job，用户要求打开时 show=true，editor_diff 读取手工变更。'+decisions175.GUIDE+GUIDE+' 自定义编导返修和续接都要原附件。重测传 fresh=true。scan、direct、wait 默认最多等 24 秒。',dict(
+    e.tool('flash','M20 先核对来源，预审将图片事实登记在 objects20，可选 quote 绑定唯一原话，由系统根据关系选画面，proof19 用 source 与 object_id 引用，跨镜过程按不同原话共用 chain20，严禁按导入顺序猜测。m18_preview 的 brief 可传 presentation=classic 回旧版，evidence 数组用 quote 唯一原话绑定 proof19，可选 heading19；三图按原图、过程、结果，先看图再绑定。m18_observe 可同时传入 screens 内的操作录屏与 JPG/PNG，录屏仅展示有证据的变化，须核对前中后帧。shots 可选 proof19 数组，每项 source 为 P01 等编号，rect 原图归一化 xywh，highlight 相对 rect，双图按顺序对比。heading19 为证据镜头的一至两行短标题。自动编导，m18_preview 省略 shots 即可，brief.corrections 可选校字，核准后 m18_perform 也省略 shots。手动模式支持自动跟手和分层。只交 intent、anchor、keyword 时自动编排，demonstrate 可用 evidence_take 关联同组无口播实拍，自动选择画面入点。reaction 保留原景，不加音效。M18 场景化多图层创作流：m18_observe(传 speakers、可选 reference、电商 user_request 或 skill_path) → m18_preview(传 job、shots 语义动作组合，免手算坐标生成局部关键帧与遮挡审美校验) → m18_perform(传 job、shots、approved=true 唯一正式渲染并生成 1.1.2 多图层独立工程)。专业剪辑用 editor + 成片 job，用户要求打开时 show=true，editor_diff 读取手工变更。'+decisions175.GUIDE+GUIDE+' 自定义编导返修和续接都要原附件。重测传 fresh=true。scan、direct、wait 默认最多等 24 秒。',dict(
         objects20=arr(object20),shots=arr(m18_shot),remember=e.B,brief={'type':'object','description':'直接提交分镜对象，和 brief_json 二选一。order 为口播ID数组，picks 为候选ID和事实对数组，views 为精细画面。'},correction_job=S,brief_json=S,patch_json=S,approved=e.B,music_path=S,auto_history=e.B,history_root=S,capture_window=S,capture_seconds=e.I,capture_rect=arr(e.I),show=e.B,action=e.enum('m18_observe','m18_preview','m18_perform','editor','editor_diff','history','record','scan','direct','patch','prepare','wait','finish','revise','status','resume'),job=S,speakers=arr(S),screens=arr(S),
         skill_path=S,reference=S,actor_mode=e.enum('auto','off'),quality=e.enum('final','preview'),
         matches=arr(match),citations=arr(S),rationale=S,preserve_opening=e.B,drop_lines=arr(e.I),
@@ -73,13 +73,44 @@ def lock(path):
         finally:
             host.unlock(f)
 
+# A polling reader and an atomic replacement can overlap on Windows.
+# An unreadable status must never turn an existing request into a new job.
+_STATE_BACKOFF = (0., .015, .035, .07, .14, .22)
+
+
+def _read_state(root, *, allow_new=False):
+    path=root/'state.json'
+    for delay in _STATE_BACKOFF:
+        if delay:time.sleep(delay)
+        data=book.read(path)
+        if data:
+            if data.get('job')!=root.name or not data.get('status') or type(data.get('start')) not in (int,float):
+                raise ValueError('任务状态与 job 不一致，请核对任务目录')
+            return data
+        if not root.exists():break
+        if allow_new and not path.exists() and not (root/'request.json').exists():
+            return {}
+    if path.exists() or (root/'request.json').exists():
+        raise ValueError('已有任务的状态暂不可读，请稍后用相同 job 查询，勿重复创建')
+    raise ValueError('无此任务，请核对 job')
+
+
+def write(path,data):
+    for delay in _STATE_BACKOFF:
+        if delay:time.sleep(delay)
+        try:
+            return _atomic_write(path,data)
+        except PermissionError as exc:
+            if delay==_STATE_BACKOFF[-1] or getattr(exc,'winerror',None) not in (5,32,33):
+                raise
+
+
 def state(root):
-    data=book.read(root/'state.json')
-    if not data:raise ValueError('无此任务，请核对 job')
+    data=_read_state(root)
     if data['status']=='running' and time.time()-data['start']>12:
         with lock(root/'worker.lock') as idle:
             if idle:
-                data=book.read(root/'state.json')
+                data=_read_state(root)
                 if data['status']=='running':data.update(status='interrupted',next='原任务异常结束，传原 Skill 和 job 调用 resume')
     return data
 
@@ -217,6 +248,8 @@ def request(env,a,root):
         if k in a:params[k]=a[k]
     return params,[]
 
+import creative21
+
 def annotate(data):
     if commerce.worker_template:
         data['commerce']=dict(origin=commerce.SOURCE,template=commerce.worker_template,brief=commerce.RULE)
@@ -224,6 +257,22 @@ def annotate(data):
             data['commerce']['review']=commerce.audit([dict(id=r.get('line',i+1),caption=r.get('text','')) for i,r in enumerate(data['lines']) if isinstance(r,dict)])
         if 'next' in data:
             data['next']='内置电商编导，省略附件路径。'+data['next'].replace('原 skill_path、','').replace('skill_path、','')
+
+
+def _check_replay(req, revision):
+    if req.get('version')!=revision:
+        raise ValueError('引擎已变化，请重新观察或预审，原任务将保持不变')
+    stage=req['params']['action']
+    if stage=='m18_observe':
+        sig=req['inputs'][:-1]
+    elif stage=='m18_perform':
+        sig=req['inputs'][1:]
+    else:
+        return
+    for path,size,mtime in sig:
+        st=Path(path).stat()
+        if (size,mtime)!=(st.st_size,st.st_mtime_ns):
+            raise ValueError('原片、参考或音乐已变化，需要重新观察或预审')
 
 
 def command(env,a,template=None):
@@ -256,6 +305,7 @@ def command(env,a,template=None):
         if d['status'] not in ('interrupted','error'):return wait(root,seconds)
         if not book.valid(root/'request.json'):raise ValueError('恢复信息校验失败')
         req=book.read(root/'request.json')
+        _check_replay(req,env.RENDER_REV)
         if not a.get('skill_path') or sha256(a['skill_path'])!=req['skill']:raise ValueError('恢复需要原 Skill')
     else:
         params,inputs=request(env,a,base)
@@ -269,7 +319,7 @@ def command(env,a,template=None):
     root.mkdir(exist_ok=True)
     with lock(root/'submit.lock') as acquired:
         if not acquired:return receipt(root.name,'running',next='wait')
-        previous=book.read(root/'state.json')
+        previous=_read_state(root,allow_new=True)
         if not previous or (op=='resume' and state(root)['status'] in ('error','interrupted')):
             if req['params']['action'] in ('scan','direct'):
                 if req['version']!=env.RENDER_REV:raise ValueError('版本已变，需新任务')
@@ -294,9 +344,13 @@ def command(env,a,template=None):
                         creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
                 proc.stdin.write(json.dumps(dict(skill_path=a['skill_path'],resume=op=='resume')).encode())
                 proc.stdin.close()
-            except OSError:
-                write(root/'state.json',dict(info,status='error',end=time.time(),next='检查本机 Python 路径，再 resume'))
-                raise
+            except OSError as exc:
+                # Return the durable job id even if the worker could not start.
+                # The host can recover that exact request without a second create.
+                failed=dict(info,status='error',end=time.time(),issues=['本机工作进程未启动或未收到任务，'+type(exc).__name__],
+                    next='检查本机 Python 环境后，使用同一 job 和原编导授权，调用 resume')
+                write(root/'state.json',failed)
+                return failed
     return wait(root,seconds)
 
 def compact(env,res):
@@ -327,7 +381,7 @@ def compact(env,res):
 
 def worker(root,options):
     import agent as env
-    info=book.read(root/'state.json')
+    info=_read_state(root)
     def progress(i,n,text):
         if env.STORE:info['project']=env.STORE.key
         info.update(stage=str(text)[:100],progress=[i,n])
@@ -346,6 +400,7 @@ def worker(root,options):
             import flash18
             data,pictures=flash18.execute(env,params,root,progress)
             annotate(data)
+            creative21.record(data,params,root)
             for i,image in enumerate(pictures):
                 dest=root/(str(i)+'.jpg')
                 dest.write_bytes(image);book.seal(dest)
@@ -356,6 +411,7 @@ def worker(root,options):
             import fast_direct
             data,pictures=fast_direct.task(env,params,root,progress)
             annotate(data)
+            creative21.record(data,params,root)
             for i,image in enumerate(pictures):
                 dest=root/(str(i)+'.jpg')
                 dest.write_bytes(image);book.seal(dest)
@@ -387,6 +443,7 @@ def worker(root,options):
             return
         data,pictures=compact(env,res)
         annotate(data)
+        creative21.record(data,params,root)
         for i,image in enumerate(pictures):
             dest=root/(str(i)+'.jpg')
             dest.write_bytes(image);book.seal(dest)

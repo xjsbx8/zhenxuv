@@ -352,35 +352,51 @@ def scene(e: dict, font: str, cfg: dict, plane_sink=None):
 
     import presenter11
     paint11=presenter11.painter(e)
+    pane212=None
+    if e.get('stack212',{}).get('mode')=='document':
+        from page213 import Document
+        pane212=Document(e,cfg)
+    elif e.get('stack212',{}).get('mode')=='mixed':
+        import panel212
+        pane212=panel212.Pane(e,cfg)
+    elif e.get('stack212',{}).get('mode') in ('contact','object','extracted','performance'):
+        import panel212
+        pane212=panel212.Accent(e)
     frozen_frame = [None]
+    import ensemble212
+    used=e['_used21']={}
+    ops=set()
+    if e.get('stack212'):e['_draw212']={}
+    def mark(op):
+        ops.add(op)
+        used[op]=used.get(op,0)+1
 
     def draw(im: np.ndarray, i: int) -> np.ndarray:
+        mark('frames')
+        if pane212 is not None:return pane212.draw(im,i,mark,plane_sink)
         fx207=e.get('layout19',{}).get('direction207',{})
         if fx207.get('camera'):
             import director207
+            mark('camera207')
             im=director207.camera(im,fx207,i)
         if e.get('layout19',{}).get('interaction208'):
             import director208
+            mark('interaction208')
             im=director208.paint(im,e['layout19']['interaction208'],i)
         shift=e.get('layout19',{}).get('rise208',0)
         if shift:
-            import cv2 as cv208
-            # Keep native aspect and motion. Fade only the soft bottom extension.
-            moved=np.empty_like(im)
-            moved[:-shift]=im[shift:]
-            edge=cv208.resize(cv208.resize(im[-96:],(45,4),interpolation=cv208.INTER_AREA),(1080,shift+64))
-            mix=np.linspace(0,1,shift+64,dtype='float32')[:,None,None]
-            moved[-shift:]=im[-1:]
-            moved[-shift-64:]=(moved[-shift-64:]*(1-mix)+edge*mix*(1-.9*mix)).astype('uint8')
-            im=moved
+            mark('rise208')
+            im=rise_frame(im,shift)
         g209=e.get('layout19',{}).get('acting209')
         if g209:
             import acting209
+            mark('acting209')
             im=acting209.draw(im,e,g209,i)
         raw=im
         if '_gallery20' in e:
             import space20
             plan=e['space20']
+            mark('space20' if i and plan['method']=='space' and i>plan['shift'] else 'proof19')
             if i==0 or plan['method']!='space' or i<=plan['shift']:im=e['_proof19'].copy()
             elif plan.get('tail20') and i>=plan['tail20']['start']:
                 im=space20.render(plan,e['_gallery20'],i)
@@ -388,9 +404,14 @@ def scene(e: dict, font: str, cfg: dict, plane_sink=None):
                 if '_settled20' not in e:e['_settled20']=space20.render(plan,e['_gallery20'],i)
                 im=e['_settled20'].copy()
             else:im=space20.render(plan,e['_gallery20'],i)
-        elif '_proof19' in e:im=e['_proof19'].copy()
-        if paint11:im=paint11(im,raw,i)
+        elif '_proof19' in e:
+            mark('proof19')
+            im=e['_proof19'].copy()
+        if paint11:
+            mark('presenter11')
+            im=paint11(im,raw,i)
         if '_compare19' in e:
+            mark('compare19')
             a,b=e['_compare19']
             u=i/max(n-1,1)
             # Labels stay over their respective images until the final reveal.
@@ -408,10 +429,12 @@ def scene(e: dict, font: str, cfg: dict, plane_sink=None):
         if e.get('document_context'):
             from interaction19 import protect_paper
             im=im.copy()
+            mark('protect_paper')
             protect_paper(im)
         # Check sudden_freeze / person_freeze
         freeze_layer = next((l for l in layers if l['op'] == 'freeze' and l['a'] <= t < l['b']), None)
         if freeze_layer is not None:
+            mark('freeze')
             if frozen_frame[0] is None:
                 frozen_frame[0] = im.copy()
             im = frozen_frame[0].copy()
@@ -433,11 +456,13 @@ def scene(e: dict, font: str, cfg: dict, plane_sink=None):
             in_fade = 0.05 if l.get('wipe_in') else 0.11
             k = o * smooth((t - l['a']) / in_fade) * smooth((min(n / 30.0, l['b']) - t) / tail_fade)
             if j in anchors:
+                mark('tracking')
                 dx, dy = anchors[j].update(gray, *l['follow'])
                 x += dx
                 y += dy
                 e['tracked'] += 1
             op = l['op']
+            if op=='privacy' or (op in ('focus','grade_pulse') and k>0):mark(op)
             if op == 'privacy':
                 u, v, w, h = box(l)
                 part = im[v:v + h, u:u + w]
@@ -465,6 +490,7 @@ def scene(e: dict, font: str, cfg: dict, plane_sink=None):
                     mask = None
                     continue
                 fg = im.copy()
+                mark('depth')
                 e['matte_frames'] += 1
                 top_touch = bool(mask[:18, :].mean() > 0.10)
                 e['tight'] = top_touch
@@ -525,6 +551,7 @@ def scene(e: dict, font: str, cfg: dict, plane_sink=None):
                 rim_border = None
                 if l.get('edge'):
                     rim_border = _render_contour(im, mask, amt, style=l.get('outline_style', 'glow'))
+                    mark('outline')
                     e['outline_frames'] += 1
 
                 if plane_sink is not None:
@@ -543,6 +570,7 @@ def scene(e: dict, font: str, cfg: dict, plane_sink=None):
                     continue
                 if j in tiles:
                     gain = k * (amt if (behind and fg is not None) else 1.0)
+                    if gain>0:mark(l['op'])
                     place(
                         im,
                         tiles[j],
@@ -559,6 +587,7 @@ def scene(e: dict, font: str, cfg: dict, plane_sink=None):
                     if l.get('hand_occlude'):
                         interleaved_hand_needed = True
                 if l['op'] == 'ring':
+                    if k>0:mark('ring')
                     u, v, w, h = box(l)
                     layer = im.copy()
                     ang_end = 185 + round(353 * ease('emphasized_decel', (t - l['a']) / 0.30))
@@ -575,6 +604,7 @@ def scene(e: dict, font: str, cfg: dict, plane_sink=None):
             if l['op'] == 'transition':
                 prog = ease('emphasized_decel', (t - l['a']) / max(0.05, l['b'] - l['a']))
                 if prog < 0.99:
+                    mark('transition')
                     band_w = max(8, round(W * (1.0 - prog) * 0.28))
                     shade = im.copy()
                     if l.get('direction') == 'left':
@@ -590,4 +620,30 @@ def scene(e: dict, font: str, cfg: dict, plane_sink=None):
 
         return im
 
-    return draw
+    # Compare native pixels before subtitles. Preview checks all samples. Final
+    # checks first, last and 2 fps to limit memory traffic on long renders.
+    pixels=e['_pixels21']=dict(checked=0,changed=0)
+    def observed(im,i):
+        compare=cfg.get('op')!='perform' or i%15==0 or i==n-1
+        if compare:before=im.copy()
+        ops.clear()
+        rendered=draw(im,i)
+        if e.get('stack212'):ensemble212.note(e,i,ops)
+        if compare:
+            pixels['checked']+=1
+            pixels['changed']+=int(cv.norm(before,rendered,cv.NORM_INF)>0)
+        return rendered
+    observed.close=pane212.close if pane212 else lambda:None
+    return observed
+
+
+def rise_frame(im,shift):
+    import cv2 as cv208
+    # Keep native aspect and motion. Fade only the soft bottom extension.
+    moved=np.empty_like(im)
+    moved[:-shift]=im[shift:]
+    edge=cv208.resize(cv208.resize(im[-96:],(45,4),interpolation=cv208.INTER_AREA),(1080,shift+64))
+    mix=np.linspace(0,1,shift+64,dtype='float32')[:,None,None]
+    moved[-shift:]=im[-1:]
+    moved[-shift-64:]=(moved[-shift-64:]*(1-mix)+edge*mix*(1-.9*mix)).astype('uint8')
+    return moved

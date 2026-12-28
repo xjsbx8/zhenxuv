@@ -1,4 +1,4 @@
-"""M18.1 True Multi-Layer Editable 1.1.1 Visual Project Exporter (Hyperframes / Kanvis Schema v1).
+"""M18.1 True Multi-Layer Editable 1.1.2 Visual Project Exporter (Hyperframes / Kanvis Schema v1).
 
 Generates genuine Z-ordered editable layers per shot instead of flattening everything into actor-N.mp4:
 - L01: Environment Background video track (`sXX-bg.mp4`, with editable blur/brightness effects)
@@ -52,6 +52,7 @@ class Project:
         self._bg_proc = None
         self._fg_proc = None
         self._layered_mode = False
+        self._panes212 = None
         self.current = []
 
     def _register_asset(self, asset_id: str, name: str, kind: str, rel_path: str, mime: str, duration_frames: int | None = None) -> None:
@@ -114,6 +115,7 @@ class Project:
     def start(self, e: dict):
         self.shot_idx += 1
         sid = f's{self.shot_idx:02d}'
+        self._event212=e
         self.current = []
         n = e['end'] - e['start']
         at = e['at']
@@ -126,7 +128,7 @@ class Project:
             from layout19 import captions,FAMILY
             for i,j,bitmap,s in captions(e):
                 if j<=i:continue
-                self.current.append((i,j,bitmap,s['cy'],s['cx']))
+                self.current.append((i,j,bitmap,s['cy'],s['cx'],s))
                 cid=f'line-{len(self.caps)+1:02d}'
                 if s.get('runs207'):
                     from layout19 import face
@@ -149,7 +151,7 @@ class Project:
             if j <= i:
                 continue
             size = min(60, 920 // max(1, len(text)))
-            self.current.append((i, j, label(text, self.font, size, '#fffdf9', 3),1420,540))
+            self.current.append((i, j, label(text, self.font, size, '#fffdf9', 3),1420,540,{}))
             cid = f'line-{len(self.caps) + 1:02d}'
             self.caps.append(self._make_layer(
                 cid,
@@ -249,6 +251,10 @@ class Project:
             )
             self._fg_proc = None
 
+        if e.get('stack212',{}).get('mode') in ('mixed','contact','object','document','extracted','performance'):
+            from panel212 import ProjectLayers
+            self._panes212=ProjectLayers(self,e,sid)
+
         # L04: Product Cutout / Evidence Card RGBA PNG layers (above L05)
         crop_tiles = e.get('_crop_tiles', {})
         for j, l in enumerate(layers):
@@ -342,6 +348,14 @@ class Project:
             if self._bg_proc:
                 self._bg_proc.stdin.write(memoryview(np.ascontiguousarray(bg_bgr)))
 
+    def abort_shot(self):
+        from panel212 import stop
+        if self._panes212:
+            self._panes212.abort()
+            self._panes212=None
+        for proc in (self._bg_proc,self._fg_proc):stop(proc)
+        self._bg_proc=self._fg_proc=None
+
     def close_shot(self) -> None:
         for proc, label_name in ((self._bg_proc, '背景层'), (self._fg_proc, '人物透明层')):
             if proc is not None:
@@ -350,11 +364,18 @@ class Project:
                     raise ValueError(label_name + '编码写入失败')
         self._bg_proc = None
         self._fg_proc = None
+        if self._panes212:
+            owner,self._panes212=self._panes212,None
+            owner.close()
 
     def draw(self, im: np.ndarray, i: int) -> None:
-        for a, b, tile_im, cy, cx in self.current:
+        if self._panes212:self._panes212.write(i)
+        for a, b, tile_im, cy, cx, spec in self.current:
             if a <= i < b:
                 paste(im, tile_im, cx, cy)
+                if spec.get('runs207'):
+                    import ensemble212
+                    ensemble212.caption_drawn(self._event212,i,spec)
                 break
 
     def finish(self, n: int, events: list[dict]) -> None:

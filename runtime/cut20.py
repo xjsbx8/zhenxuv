@@ -15,6 +15,7 @@ def caption_check(e):
     import layout19
     from studio import smooth
     layout=e['layout19']
+    if e.get('stack212',{}).get('mode')=='mixed':return  # validated in output coordinates by ensemble212
     if layout.get('acting209'):
         import acting209
         guarded=acting209.guard(e)
@@ -70,6 +71,16 @@ def caption_check(e):
         if detail.get('spot') and start<detail['end'] and stop>detail['start']:
             px,py,r=detail['spot']
             boxes.append((px-r-12,py-r-12,2*r+24,2*r+24))
+        action=e.get('stack212') or {}
+        if action.get('mode')=='performance' and (action.get('kind')=='shape' or (action['start']<stop and action['end']>start)):
+            if action['kind']=='shape':
+                # Reserve the actual moving silhouette, not its padded encoder crop.
+                pts=[p for _,_,poly in action['path'] for p in poly]
+                pad=action.get('impact216',{}).get('reserve',12)
+                x,y=np.min(pts,axis=0)*4-pad
+                a,b=np.max(pts,axis=0)*4+pad
+                boxes.append((x,y,a-x,b-y))
+            else:boxes.append(action['box'])
         tile=layout19.tile(s)
         items.append((s,tile.shape[1],tile.shape[0],boxes))
     def clear(cx,cy,w,h,boxes):
@@ -81,7 +92,9 @@ def caption_check(e):
         return dict(verified=False,action='已锁定的镜头存在字幕遮挡风险，保留原位置')
     old=[(s['cx'],s['cy']) for s,*_ in items]
     candidates=[(x,y) for x in range(348,733,24) for y in range(1200,1490,16)]
-    if e.get('direction208') and not layout.get('interaction208') and not e.get('layers') and not e.get('picture_take') and not title:
+    if e.get('performance215'):
+        candidates.extend((x,y) for x in range(180,906,12) for y in range(1112,1513,12))
+    if not e.get('performance215') and e.get('direction208') and not layout.get('interaction208') and not e.get('layers') and not e.get('picture_take') and not title:
         # Reframe a tight shot only when the entire face stays in frame. Translate all obstacles together.
         top=min([row['face']['box'][1]*1920 for row in e.get('_tracking_rows',[]) if row.get('face') and row['face'].get('box')]+[300])
         for dy in range(24,min(201,round(top)-37),12):
@@ -102,7 +115,35 @@ def caption_check(e):
             w,h=s['box'][2:]
             s.update(cx=x,cy=y,box=[round(x-w/2),round(y-h/2),w,h])
         return dict(before=old,after=[x,y],verified=verified(),action='整镜字幕避开可见人脸、手指和已读到文字的实物')
-    if e.get('intent209') and not title and not e.get('layers') and not layout.get('rise208'):
+    if e.get('performance215') and not title and not e.get('layers'):
+        # Tight close-ups can leave only a short clean band to one side.
+        def refit(s,size):
+            spec=dict(s,size=size,smoke11=False)
+            if s.get('runs207'):
+                runs=[(t,size+6 if t==s['emphasis207'] else size,z) for t,_,z in s['runs207']]
+                width=sum(round(layout19.face(v,z).getlength(t)) for t,v,z in runs)+10*(len(runs)-1)
+                spec.update(runs207=runs,size=size+6,box=[0,0,width,size+6])
+            return spec
+        # A moving hand can consume the entire lower band. Keep the same
+        # safety margins and test upper negative space before blocking.
+        candidates.extend((x,y) for y in (1520,1524) for x in range(180,906,12))
+        for upper,size in ((upper,size) for upper in (False,True) for size in (46,44,42,40,38)):
+            if upper and size==46:
+                candidates=[(x,y) for y in (240,264,288,312) for x in range(180,906,12)]
+            trial=[refit(s,size) for s,*_ in items]
+            sizes=[layout19.tile(v).shape[:2] for v in trial]
+            for x,y in sorted(candidates,key=lambda p:abs(p[1]-1424)+abs(p[0]-540)):
+                if not all(w/2+48<=min(x,1080-x) and clear(x,y,w,h,boxes) for (s,_,_,boxes),(h,w) in zip(items,sizes)):continue
+                for (s,_,_,_),spec,(h,w) in zip(items,trial,sizes):
+                    s.update(spec)
+                    if s.get('runs207'):w,h=spec['box'][2:]
+                    else:w,h=w-32,h-32
+                    s.update(cx=x,cy=y,box=[x-w//2,y-h//2,w,h])
+                    if s.get('runs207'):
+                        for layer in e.get('stack212',{}).get('layers',[]):
+                            if layer['op']=='spoken_accent':layer['box']=s['box']
+                return dict(before=old,after=[x,y],verified=True,action='近景侧边安全区排版')
+    if not e.get('performance215') and e.get('intent209') and not title and not e.get('layers') and not layout.get('rise208'):
         import acting209
         if acting209.safe(e) and all(w<945 and h<=160 for _,w,h,boxes in items):
             # Keep the complete picture in a dedicated 9:16 region, no facial landmark under a glyph.

@@ -5,7 +5,7 @@ Keeps full creative freedom within 3-5 main MCP calls via `frame_flash`:
    reverse-engineers tutorial techniques, and pre-filters executable_actions (with async `wait` safety).
 2. `m18_preview`: Compiles semantic `actions` + `keyword` locally (zero pixel/keyframe math for Flash model!),
    renders keyframe storyboard `preview.jpg`, and returns 4-way aesthetic/occlusion check.
-3. `m18_perform`: Renders the single final 1080x1920 master MP4 + true 10-layer 1.1.1 editable Visual Project.
+3. `m18_perform`: Renders the single final 1080x1920 master MP4 + true 10-layer 1.1.2 editable Visual Project.
 """
 from __future__ import annotations
 from pathlib import Path
@@ -32,23 +32,30 @@ def validate_request(env, a: dict, base: Path) -> tuple[dict, list]:
         speakers = a.get('speakers') or []
         if not 1 <= len(speakers) <= 24:
             raise ValueError('m18_observe 需提供 1-24 条口播或无对白实拍 speakers')
-        if not a.get('reference'):
+        if 'reference' in a and not a['reference']:
             raise ValueError('m18_observe 需提供教学或示范参考片 reference 绝对路径')
-        ref = env.media(a['reference'], {'.mp4', '.mov', '.mkv'})
+        ref = env.media(a['reference'], {'.mp4', '.mov', '.mkv'}) if 'reference' in a else None
         paths = [env.media(x) for x in speakers]
         extras=a.get('screens') or []
-        if not isinstance(extras,list) or len(extras)>24:raise ValueError('M19 最多 24 张证据静帧')
-        proofs=[env.media(s,{'.jpg','.jpeg','.png'}) for s in extras]
-        if len({str(p) for p in [ref, *paths]}) != len(paths) + 1:
-            raise ValueError('参考片与目标实拍素材不能重复')
+        if not isinstance(extras,list) or len(extras)>24:raise ValueError('最多 24 份辅助证据')
+        proofs, recordings = [], []
+        for s in extras:
+            if Path(s).suffix.lower() in {'.jpg','.jpeg','.png'}:
+                proofs.append(env.media(s,{'.jpg','.jpeg','.png'}))
+            else:
+                recordings.append(env.media(s,{'.mp4','.mov','.mkv','.webm','.m4v','.avi'}))
+        inputs = ([ref] if ref else []) + paths + recordings + proofs
+        if len(set(inputs)) != len(inputs):
+            raise ValueError('参考片、实拍与辅助素材不能重复')
         params = {
             'action': op,
             'speakers': [str(p) for p in paths],
-            'reference': str(ref),
+            'reference': str(ref) if ref else None,
+            'recordings': {f'S{i+1:02d}':str(p) for i,p in enumerate(recordings)},
             'proofs': {f'P{i+1:02d}':str(p) for i,p in enumerate(proofs)},
         }
-        sig = [(str(p), p.stat().st_size, p.stat().st_mtime_ns) for p in [ref, *paths, *proofs]]
-        return params, [*sig, 'M20.9-acting-v2']
+        sig = [(str(p), p.stat().st_size, p.stat().st_mtime_ns) for p in inputs]
+        return params, [*sig, 'M21.8-observe-v1']
 
     parent = base / _clean_job(a.get('job', ''))
     prior = book.read(parent / 'result.json')
@@ -70,6 +77,10 @@ def validate_request(env, a: dict, base: Path) -> tuple[dict, list]:
     sess = book.read(obs/'m18_session.json')
     if not book.valid(obs/'m18_session.json') or not sess.get('source_hashes'):
         raise ValueError('缺少新版素材记录，请重新观察素材')
+    import screen212
+    screen212.verify_index(sess)
+    if sess.get('source_only21') and 'shots' in a:
+        raise ValueError('无参考片时请省略 shots，使用自动预审与原分镜续接')
     if sess.get('skill_hash') != mc.sha256(skill):
         raise ValueError('编导 Skill 已变，请重新观察素材')
     if (shots is not None or op!='m18_preview') and (a.get('brief') is not None or a.get('brief_json') is not None):raise ValueError('brief 仅用于省略 shots 的自动预审')
@@ -77,13 +88,22 @@ def validate_request(env, a: dict, base: Path) -> tuple[dict, list]:
         import story19
         directory=Path(sess['studio_dir'])
         brief=a.get('brief') or json.loads(a.get('brief_json') or '{}')
-        if not isinstance(brief,dict) or set(brief)-{'corrections','seconds','evidence','presentation','motion20'}:raise ValueError('请核对自动编导参数')
-        story=story19.plan(json.loads((directory/'index.json').read_text('utf8')),brief)
+        if not isinstance(brief,dict) or set(brief)-{'corrections','seconds','evidence','presentation','motion20','choices21','screens212'}:raise ValueError('请核对自动编导参数')
+        source=json.loads((directory/'index.json').read_text('utf8'))
+        story=story19.plan(source,brief)
         import brief11
         brief11.bind(story,brief,a.get('objects20',[]))
+        if 'choices21' in brief:
+            import creative21
+            creative21.attach(source,story['shots'],brief['choices21'])
+        screen212.bind(source,story,brief)
         shots=story['shots']
     if not isinstance(shots,list) or not shots:
         raise ValueError('没有可核实的分镜，请补充素材或提交 shots')
+    if story is None and any('screen212' in x for x in shots):
+        raise ValueError('录屏绑定只能由核验后的自动预审产生')
+    if op=='m18_perform':
+        screen212.check_color(sess,shots)
     objects=a.get('objects20',[]) if op=='m18_preview' else prior.get('objects20',[])
     if op=='m18_perform' and 'objects20' in a and a['objects20']!=objects:raise ValueError('对象变化须重新预审')
     cfg = dict(files=sess['files'], chains=sess['chains'], font=lm.font_info()['path'], shots=shots,objects20=objects)
@@ -118,7 +138,7 @@ def validate_request(env, a: dict, base: Path) -> tuple[dict, list]:
             'objects20': objects,
             'approval': prior['approval'],
             'music_path': music,
-            'remember': bool(a.get('remember', True)),
+            'remember': bool(a.get('remember', not sess.get('source_only21'))),
             'approved': True,
         }, inputs
 
@@ -159,14 +179,14 @@ def execute(env, params: dict, root: Path, progress) -> tuple[dict, list[bytes]]
             'upload_id': receipt['upload_id'],
             'citations': cites,
             'opening': 'preserve',
-            'rationale': '依据真实实拍素材与参考片技法进行多图层因果创作，不虚构商品效果。',
+            'rationale': '依据真实实拍素材与参考片技法进行多图层因果创作，不虚构商品效果。' if params['reference'] else '仅依据本轮实拍中的动作、原声与可核对的画面编排，保留自然留白。',
         })
         files = {k: str(lm.verified(m)) for k, m in p.pool.items()}
         chains = {k: mc.filter_for(p.pool[k]['color']) for k in files}
         studio_dir = root / 'studio'
         studio_dir.mkdir(exist_ok=True)
-        progress(1, 3, '运行两级多对象场景理解与教学参考片逆向拆解')
-        teach_bridge.run(studio_dir, op='observe', reference=params['reference'], files=files, chains=chains, proofs=params.get('proofs',{}))
+        progress(1, 3, '运行两级多对象场景理解与教学参考片逆向拆解' if params['reference'] else '分析原片人物、动作和可见证据')
+        teach_bridge.run(studio_dir, op='observe', reference=params['reference'], files=files, chains=chains, proofs=params.get('proofs',{}), recordings=params.get('recordings',{}))
         data = json.loads((studio_dir / 'index.json').read_text('utf8'))
 
         progress(2, 3, '生成弱模型紧凑创作简报与可执行动作菜单')
@@ -179,6 +199,9 @@ def execute(env, params: dict, root: Path, progress) -> tuple[dict, list[bytes]]
                 'duration': v['duration'],
                 'lines': [[i, s[2], round(s[1] - s[0], 2)] for i, s in enumerate(v['lines'])],
                 'scene': v['scene_summary'],
+                'listen212':{'uncertain':v.get('audio206',{}).get('low',[]),
+                             'restarts':v.get('audio206',{}).get('restarts212',[])},
+
                 'audio206':v.get('audio206',{}),
                 'beats206':v.get('visual206',{}).get('beats',[])[:12],
                 'moments': v['creative_moments'],
@@ -190,6 +213,12 @@ def execute(env, params: dict, root: Path, progress) -> tuple[dict, list[bytes]]
         if params.get('proofs'):
             sheet=studio_dir/'proofs19.jpg'
             imgs=imgs[:9]+[sheet]
+        import screen212
+        screen_sheet=studio_dir/'screen212.jpg'
+        if screen_sheet.is_file():
+            # Reserve slots for both evidence sheets.
+            if len(imgs)>=10:imgs.pop(8)
+            imgs.append(screen_sheet)
         for key,v in compact_takes.items():
             if v.get('silent20'):
                 page=studio_dir/(key+'.motion.jpg')
@@ -200,9 +229,14 @@ def execute(env, params: dict, root: Path, progress) -> tuple[dict, list[bytes]]
                     v['silent20']=[]
                     v['note20']='缺少可核对的事件图，不能猜测动作'
         files.update(params.get('proofs',{}))
+        files.update(params.get('recordings',{}))
+        for name,item in data.get('screens212',{}).items():
+            chains[name]=item['chain']
         meta = {
+            'observation212':screen212.fingerprint(studio_dir),
             'source_hashes': approval188.sources(files, params['reference']),
             'skill_hash': mc.sha256(params['skill_path']),
+            'source_only21':data.get('source_only21',False),
             'studio_dir': str(studio_dir),
             'files': files,
             'chains': chains,
@@ -218,6 +252,7 @@ def execute(env, params: dict, root: Path, progress) -> tuple[dict, list[bytes]]
             'observe_job': root.name,
             'project': p.key,
             'skill_citations': cites,
+            'screens212':screen212.summary(data),
             'digests20':{k:meta['source_hashes'][str(v)] for k,v in params.get('proofs',{}).items()},
             'proofs19':{k:Path(v).name for k,v in params.get('proofs',{}).items()},
             'design19':dict(profiles=len(data.get('design19',[])),current=sum(r['origin']=='reference' for r in data.get('design19',[]))),
@@ -247,6 +282,11 @@ def execute(env, params: dict, root: Path, progress) -> tuple[dict, list[bytes]]
                 '3) 调用 frame_flash(action="m18_preview", job=本job, shots=[...]) 执行九维连续动态审片与局部自动返修，确认后调用一次 m18_perform(approved=true)。音效默认关闭。'
             ),
         }
+        payload['source_only21']=not bool(params['reference'])
+        if payload['source_only21']:
+            payload['next']='本轮无参考片。先核图和原声，m18_preview 省略 shots，证据静帧用 objects20 登记，禁止猜测。无口播保留原景无字幕。核准预审结果后再 m18_perform。'
+        if payload['screens212']:
+            payload['next']='核对 screen212 三帧图与原声。m18_preview 省略 shots，自主匹配真实变化。无法确定则保留原构图。若有同分候选可用 brief.screens212=[{take,line,event,seen,privacy}]，line 为零起句号，seen 为该变化区域确实可读的短语，确认隐私后才填 clear。'+payload['next']
         return payload, [x.read_bytes() for x in imgs if x.is_file()]
 
     obs_root = root.parent / params['parent_job']
@@ -257,6 +297,8 @@ def execute(env, params: dict, root: Path, progress) -> tuple[dict, list[bytes]]
     with book.lease(studio_dir):
         if not book.valid(obs_root/'m18_session.json') or sess['skill_hash']!=mc.sha256(params['skill_path']):
             raise ValueError('编导会话已变化')
+        import screen212
+        screen212.verify_index(sess)
         for name,h in sess['source_hashes'].items():
             if mc.sha256(Path(name))!=h:
                 raise ValueError('原始素材已变化，请重新观察')
@@ -298,17 +340,29 @@ def _process(env,params,root,progress,obs_root,sess,studio_dir):
             'objects20':params['objects20'],
             'next': (
                 '核对预览图与 aesthetic_audit。若无遮挡/节奏问题，第3步调用 frame_flash(action="m18_perform", '
-                'job=本次预览job, approved=true, 自动编导时省略shots，手动则传原分镜, music_path=可选配乐) 完成唯一正式成片与 1.1.1 多图层工程导出。'
+                'job=本次预览job, approved=true, 自动编导时省略shots，手动则传原分镜, music_path=可选配乐) 完成唯一正式成片与 1.1.2 多图层工程导出。'
             ),
         }
         payload['review206']=[dict(shot=c['shot'],risks=c['decision20']['risks']) for c in prev.get('compiled_shots',[]) if (c.get('decision20') or {}).get('needs_review')]
+        for finding in prev.get('aesthetic_audit',{}).get('visual218',{}).get('pending',[]):
+            payload['review206'].append(dict(shot=finding['shot'],risks=[f"视觉复核 {finding['code']} 第{finding['output_frame']}帧"]))
         if payload['review206']:
             payload['next']='先核对 review206 的原声、可见信息和风险。未确认不得批准交付。'+payload['next']
+        if params.get('auto_story',{}):
+            import ensemble212
+            payload['screen_review212']=ensemble212.reconcile(params['auto_story'].get('screen_review212',[]),prev['compiled_shots'])
+            payload['auto_story']=dict(payload['auto_story'],screen_review212=payload['screen_review212'])
+            if payload['screen_review212']:
+                payload['next']='核对录屏变化前后、字幕与隐私。候选不能证明操作成功。'+payload['next']
         if not prev.get('aesthetic_audit',{}).get('passed'):
             payload['next']='审片未通过，请根据 issues 修改分镜并重新调用 m18_preview。'
-        return payload, [(studio_dir / 'preview.jpg').read_bytes()]
+        images=[(studio_dir / 'preview.jpg').read_bytes()]
+        if prev.get('aesthetic_audit',{}).get('visual218',{}).get('proof'):
+            images.append((studio_dir / 'visual218.jpg').read_bytes())
+            payload['next']+=' 请查看第二张图，Before 和 After 为相同帧返修前后，Review 为待核对画面。'
+        return payload,images
 
-    # m18_perform: Single final master render + 1.1.1 Visual Hyperframes project
+    # m18_perform: Single final master render + 1.1.2 Visual Hyperframes project
     progress(1, 3, '正式合成 1080x1920 多图层成片与独立分层工程')
     teach_bridge.run(
         studio_dir,
@@ -346,11 +400,15 @@ def _process(env,params,root,progress,obs_root,sess,studio_dir):
         'file': str(dest_mp4),
         'editor': str(vis_job_dir if vis_job_dir.exists() else pub.get('editor', '')),
         'decision_record': rep.get('decision_record'),
+        'usage21':rep.get('usage21'),
+        'trace21':rep.get('trace21',[]),
         'duration': rep['duration'],
         'frames': rep['frames'],
         'aesthetic_audit': rep.get('aesthetic_audit'),
         'techniques_saved': pub.get('techniques_saved', False),
         'worker_seconds': round(time.monotonic() - t0, 3),
-        'next': '唯一正式成片与 1.1.1 多图层独立可编辑工程已就绪。可用 frame_flash(action="editor", job=本job, show=true) 继续在可视化编辑器调整任意图层。',
+        'next': '唯一正式成片与 1.1.2 多图层独立可编辑工程已就绪。可用 frame_flash(action="editor", job=本job, show=true) 继续在可视化编辑器调整任意图层。',
     }
+    warnings=rep.get('aesthetic_audit',{}).get('visual218',{}).get('encoded',{}).get('warnings',[])
+    if warnings:payload['next']='成片视觉复审有待确认项，请先核对 visual218.encoded.warnings。'+payload['next']
     return payload, [(studio_dir / 'check.jpg').read_bytes()]

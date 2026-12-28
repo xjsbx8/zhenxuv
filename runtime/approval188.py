@@ -9,7 +9,7 @@ def shots_key(shots):
 
 
 def sources(files, reference):
-    return {str(p):mc.sha256(Path(p)) for p in [*files.values(),reference]}
+    return {str(p):mc.sha256(Path(p)) for p in [*files.values(), *([reference] if reference is not None else [])]}
 
 
 def inputs(cfg, folder):
@@ -25,11 +25,15 @@ def inputs(cfg, folder):
 
 def visual_key(events):
     return book.key([{k:({field:value for field,value in e[k].items() if field!='cache'} if k=='decision20' and e.get(k) else e.get(k)) for k in ('take','at','start','end','lines','layers','focus','picture_take',
-                                         'decision20','space20','proof19','layout19','evidence19','picture_start','word','edge','actions','layers_json','intent','keyword','anchor')} for e in events])
+                                         'decision20','stack212','space20','proof19','layout19','evidence19','picture_start','word','edge','actions','layers_json','intent','keyword','anchor')} for e in events])
 
 
 def receipt(cfg, folder, events):
-    return dict(shots=shots_key(cfg['shots']),inputs=inputs(cfg,folder),visual=visual_key(events))
+    stamp=dict(shots=shots_key(cfg['shots']),inputs=inputs(cfg,folder),visual=visual_key(events))
+    actions=[[i,e['rhythm217']['repair218']] for i,e in enumerate(events)
+             if (e.get('rhythm217') or {}).get('repair218')]
+    if actions:stamp['repairs218']=actions
+    return stamp
 
 
 def verify(preview, shots):

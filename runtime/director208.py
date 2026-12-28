@@ -228,7 +228,7 @@ def fit(events):
         faces=[r['face']['box'] for r in rows if (r.get('face') or {}).get('box')]
         if len(faces)<max(5,.6*len(rows)) or role=='result':continue
         n=e['end']-e['start'];fx=None
-        if role in ('action','context','switch','question') and e.get('lesson207'):
+        if role in ('action','context','switch','question') and (e.get('lesson207') or e.get('_source_only21')):
             letters=e.get('_phrase',[])
             text=''.join(z[0] for z in letters)
             cues=[round(letters[m.start()][1]*30)-e['start'] for m in re.finditer(ACT+'|'+ASK+'|'+SWITCH,text) if letters[m.start()][2]]
@@ -236,7 +236,7 @@ def fit(events):
                 # A sustained verb phrase can finish on contact, well after its first syllable.
                 lo,hi=min(cues),max(cues)+72
                 cues.extend(round(z[1]*30)-e['start'] for z in letters if z[2] and lo<=round(z[1]*30)-e['start']<=hi and z[0].isalnum())
-            trace=path(rows,n,cues)
+            trace=path(rows,n,cues) if cues else None
             if trace and e['at']+trace['start']-last>28:
                 dur=trace['end']-trace['start']
                 spot=free_corner(rows,trace,meta['captions']) if dur>=26 and role!='question' and e['at']-zoom>116 else None

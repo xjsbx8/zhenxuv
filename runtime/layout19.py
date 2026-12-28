@@ -295,6 +295,10 @@ def prepare(cfg,index,events):
     director208.fit(events)
     import acting209
     acting209.fit(events,cfg)
+    import ensemble212
+    ensemble212.plan(cfg,index,events)
+    import rhythm217
+    rhythm217.arrange(events)
     narrative20.finish(events)
 
 def captions(e):

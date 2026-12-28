@@ -31,10 +31,15 @@ def review(events,scenes):
     audit['joins20']=[]
     for i,e in enumerate(events):
         d=e.get('decision20')
-        if not d:continue
         def block(reason):
             audit['passed']=False
             audit['issues'].append(dict(shot_index=i,take=e['take'],dimension='continuity20',severity='error',detail=reason))
+        import ensemble212
+        for reason in ensemble212.validate(e):block(reason)
+        import impact216
+        problem=impact216.check_join(events,i)
+        if problem:block(problem)
+        if not d:continue
         if d['hold'] and e.get('_proof19') is not None:block('反应镜头意外展示了外部证据')
         if d['intent']=='return' and d['objects'] and len(d['prior'])!=len(d['objects']):block('返回的证据无法追溯到前镜')
         if e.get('picture_take') and e.get('motion20'):

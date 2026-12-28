@@ -47,7 +47,7 @@ def track_shot(path: str | Path, e: dict, cache: Path, suite) -> dict:
         suite._source_digest20=memo
     if key not in memo:
         with path.open('rb') as f:memo[key]=hashlib.file_digest(f,'sha256').hexdigest()
-    sig = ['M20-identity4',bool(e.get('_motion20')),e.get('intent') in ('product','demonstrate'),memo[key],src_start,dur,RATE]
+    sig = ['M21-performer-v2',bool(e.get('_motion20')),e.get('intent') in ('product','demonstrate'),memo[key],src_start,dur,RATE]
     dest = cache / (hashlib.sha256(json.dumps(sig).encode()).hexdigest() + '.json')
     if dest.is_file():
         try:
@@ -97,6 +97,8 @@ def track_shot(path: str | Path, e: dict, cache: Path, suite) -> dict:
             hand_flat.append({**hd, 't': round(src_start + t_rel, 4)})
         rows.append({'t': t_rel, 'face': face, 'hands': hands, 'objects': [{k: v for k, v in o.items() if k != 'signature'} for o in objs]})
 
+        import performance214
+        performance214.observe(bgr,rows[-1])
         if j%3==0: rows[-1]['_hits']=interaction19.sample(suite,rgb)
     interaction19.link(rows)
     acting_events = performance18.detect_performance_events(rows)
@@ -355,7 +357,8 @@ def direct(events: list[dict], scenes: dict, files: dict, cache: Path) -> None:
             groups.append([])
             # Always disable synthesized SFX in automatic M18.8 directing
             e.update(sound_cues=[], cue='none')
-            if isinstance(e.get('proof19'),list) and e['proof19'] and not e.get('document_context') and e.get('presentation','auto')=='auto' and e.get('auto_direct') is not False:
+            if ((isinstance(e.get('proof19'),list) and e['proof19'] or e.get('choices212'))
+                and not e.get('document_context') and e.get('presentation','auto')=='auto' and e.get('auto_direct') is not False):
                 try:
                     tracked=track_shot(files[e['take']],e,cache,suite)
                     e['_tracking_rows']=tracked['rows']
@@ -448,7 +451,7 @@ def direct(events: list[dict], scenes: dict, files: dict, cache: Path) -> None:
                 # Cutaway B-roll stays clean visual demonstration without floating talking-head text clutter
                 continue
 
-            if sem in ('reaction','pause','hold') or e.get('declined20'):continue
+            if e.get('performance215') or sem in ('reaction','pause','hold') or e.get('declined20') or e.get('screen212'):continue
             if e.get('arc'):
                 import interaction19
                 p['version']='M18.10'

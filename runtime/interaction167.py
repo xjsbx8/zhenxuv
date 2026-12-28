@@ -4,14 +4,14 @@ import auto164 as qa
 RULES=dict(search='找不到|忘记.{0,5}在哪|找到|搜一下|搜一搜|查找|搜索|检索|查询|搜个|关键词',submit='发送|提交|发给',open='打开|点开|双击|进入',switch='切换|切到|换成',export='导出|另存|保存|下载',edit='编辑|改成|调整|滑动|拖动|修改|输入|粘贴|添加|导入|上传',play='回放|播放|暂停|预览',select='选择|点击|勾选|选中|点一下')
 def asks(s):
  return [k for k,v in RULES.items() if re.search(v,s)]
-def inspect(path,meta):
+def inspect(path,meta,*,witness=None,offset=0,chain=''):
  import numpy as np,cv2 as cv
  qa.vision()
  w=min(1200,meta['w']);h=round(meta['h']*w/meta['w'])
  if h>1300:w=round(w*1300/h);h=1300
  if min(w,h)<24:return []
  fps=4
- proc=sp.Popen(['ffmpeg','-v','error','-threads','2','-i',str(path),'-t','90','-vf',f'fps={fps},scale={w}:{h}','-an','-pix_fmt','bgr24','-f','rawvideo','-'],stdout=sp.PIPE)
+ proc=sp.Popen(['ffmpeg','-v','error','-threads','2',*(['-ss',str(offset)] if offset else []),'-i',str(path),'-t','90','-vf',','.join(c for c in (f'fps={fps}',chain,f'scale={w}:{h}') if c),'-an','-pix_fmt','bgr24','-f','rawvideo','-'],stdout=sp.PIPE)
  frames=[];keys=[];last=None
  try:
   while True:
@@ -20,7 +20,7 @@ def inspect(path,meta):
    im=np.frombuffer(raw,np.uint8).reshape(h,w,3)
    g=cv.cvtColor(cv.resize(im,(240,136),interpolation=cv.INTER_AREA),cv.COLOR_BGR2GRAY)
    n=len(frames);frames.append(g)
-   if last is None or n-keys[-1][0]>=fps*2 or np.mean(cv.absdiff(g,last)>24)>.0015 and n-keys[-1][0]>=2:
+   if last is None or n-keys[-1][0]>=(2 if witness else fps*2) or np.mean(cv.absdiff(g,last)>24)>.0015 and n-keys[-1][0]>=2:
     keys.append((n,im));last=g
   if len(frames)>1 and keys[-1][0]!=n:keys.append((n,im))
  finally:
@@ -58,7 +58,7 @@ def inspect(path,meta):
   if (qa.failed(''.join(after)) or qa.waiting(''.join(after))) and not failures:continue
   # Detect sent text by matching a long input near the bottom with its later
   # transcript position. This is a review candidate, never proof of success.
-  pair=next(((r,s) for r in rows[left] for s in rows[right] if len(qa.clean(s['text']))>=9 and r['y']>.7 and len(qa.clean(r['text']))>=9 and s['y']<r['y']-.28
+  pair=next(((r,s) for r in rows[left] for s in rows[right] if len(qa.clean(s['text']))>=9 and r['y']>(.55 if witness else .7) and len(qa.clean(r['text']))>=9 and s['y']<r['y']-.28
        and difflib.SequenceMatcher(None,qa.clean(r['text']),qa.clean(s['text'])).ratio()>=.85
        ),None)
   moved=pair is not None
@@ -90,6 +90,7 @@ def inspect(path,meta):
   out.append(dict(transfer=transfer,labels=labels,focus=[left_edge,0,right_edge-left_edge,1000],sample=[max(0,(a-3)/fps),round(min(meta['duration']-.02,(b+5)/fps),3)],change=a/fps,
    roi=[round(float(v),3) for v in (x.min()/240,y.min()/136,(x.max()+1)/240,(y.max()+1)/136)],
    stationary_failure=bool(failures),moved_text=moved,kinds=sorted(set(tags)),added=added[:14],removed=lost[:10],context=context[:320],changes=len(group),state='candidate' if added else 'visual_only'))
+ if witness is not None:witness(keys,rows,out)
  return out
 def choose(s,index):
  hits=[]

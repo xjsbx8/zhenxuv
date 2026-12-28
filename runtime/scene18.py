@@ -34,7 +34,7 @@ from tokens18 import (
 ROOT = Path(__file__).resolve().parents[1]
 MODELS_DIR = ROOT / 'models'
 CACHE_DIR = ROOT / 'MediaIntelligence' / 'scene18'
-SCENE_REV = 'scene20-6-shared-v3'
+SCENE_REV = 'scene21-4-held-v1'
 
 MODEL_AUDIT = {
     'rvm_mobilenetv3': {
@@ -351,9 +351,10 @@ def extract_object_rgba(
     face_box: list[float] | None = None,
     chain: str = '',
     rim_color: tuple[int, int, int] | None = (128, 232, 255),
+    strict: bool = False,
 ) -> np.ndarray:
     """Extract a pixel-accurate RGBA cutout of a verified object at timestamp_s using InteractiveSegmenter v2."""
-    frames = _decode_frames(video_path, fps=1, w=CANVAS_W, h=CANVAS_H, start=max(0.0, timestamp_s), duration=0.12, chain=chain)
+    frames = _decode_frames(video_path, fps=30 if strict else 1, w=CANVAS_W, h=CANVAS_H, start=max(0.0, timestamp_s), duration=0.12, chain=chain)
     if not len(frames):
         raise ValueError('无法读取实物提取帧')
     bgr = frames[0]
@@ -423,6 +424,7 @@ def extract_object_rgba(
             keep = cv.GaussianBlur(keep, (7, 7), 1.6)
             alpha = np.minimum(alpha, keep)
     else:
+        if strict:raise ValueError("实物分离缺乏可靠轮廓")
         mask = np.zeros((ch, cw), np.uint8)
         pad_x, pad_y = max(4, cw // 14), max(4, ch // 14)
         cv.grabCut(crop_bgr, mask, (pad_x, pad_y, max(10, cw - 2 * pad_x), max(10, ch - 2 * pad_y)), None, None, 3, cv.GC_INIT_WITH_RECT)
@@ -688,7 +690,16 @@ def analyze_take(
         ]
         safe = safe_zone_by_sentence.get(str(s_idx), default_safe)
         expr_peak = max((f['arousal'] for f in win_faces), default=0.2)
+        import performance214
+        sight=[]
+        for row in timeline_rows:
+            if row['sentence_index']!=s_idx:continue
+            loc=min(len(all_frames)-1,round(row['t']*scan_fps))
+            sm=cv.resize(all_frames[loc],(270,480),interpolation=cv.INTER_AREA)
+            items=performance214.outlines(sm,row)
+            sight.append([bool(items),any(d['grip'] for d in items),bool(performance214.implement(sm,row)),bool(row.get('face'))])
         creative_moments.append({
+            'contact214':dict(zip(('outline','grip','tool','face'),map(sum,zip(*sight)))), 
             **cw,
             'duration': round(lb - la, 3),
             'is_opening': s_idx == 0,

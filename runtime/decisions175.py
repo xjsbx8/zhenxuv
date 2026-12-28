@@ -3,14 +3,14 @@ import json, re, unicodedata
 import auto164 as qa
 import interaction167 as ui
 
-GUIDE="真人口播视频优先 frame_flash scan→direct。核对 decision 中候选与原图，brief 可传 picks=[[候选ID,可见事实]]，或精细 views。不得编造，证据不足保持真人。"
+GUIDE="实拍或口播配录屏用 frame_flow create，指定快剪才用 frame_flash scan→direct。核对 decision 中候选与原图，brief 可传 picks=[[候选ID,可见事实]]，或精细 views。不得编造，证据不足保持真人。"
 
 def normalize(args):
     args=dict(args)
     if 'brief' in args and args['brief'] is None:args.pop('brief')
     if 'brief' in args and args.get('action')=='m18_preview':
-        if not isinstance(args['brief'],dict) or set(args['brief'])-{'seconds','corrections','evidence','presentation'} or args.get('brief_json') is not None or args.get('shots') is not None:
-            raise ValueError('自动预审支持 seconds、corrections、evidence、presentation，不能同时提交分镜')
+        if not isinstance(args['brief'],dict) or set(args['brief'])-{'seconds','corrections','evidence','presentation','motion20','choices21','screens212'} or args.get('brief_json') is not None or args.get('shots') is not None:
+            raise ValueError('自动预审支持 seconds、corrections、evidence、presentation、motion20、choices21、screens212，不能同时提交分镜')
         args['brief_json']=json.dumps(args.pop('brief'),ensure_ascii=False,allow_nan=False)
     elif 'brief' in args:
         if args.get('action')!='direct' or args.get('brief_json') is not None:raise ValueError('仅 direct 可用 brief，不可同时提交 brief_json')

@@ -24,7 +24,7 @@ def caption(t):
     out=[]
     while len(t)>15:
         n=min(14,round(len(t)/((len(t)+13)//14)))
-        k=max(range(max(4,n-3),min(16,len(t)-3)),key=lambda j:10*(t[j]==' ')+3*match(r'^(但|然后|我|你|那|就|还|是|都|因为|再|不)',t[j:])-abs(j-n)-12*any(t[j-a:j-a+len(word)]==word for word in ('什么时候','为什么','怎么','哪里','多少','什么','时候','这个','那个') for a in range(1,len(word)) if j>=a)-9*(t[j-1].isdigit() and t[j].isdigit()))
+        k=max(range(max(4,n-3),min(16,len(t)-3)),key=lambda j:10*(t[j]==' ')+3*match(r'^(但|然后|我|你|那|就|还|是|都|因为|再|不)',t[j:])-abs(j-n)-12*any(t[j-a:j-a+len(word)]==word for word in ('什么时候','为什么','怎么','哪里','多少','什么','时候','这个','那个','已经','一份','直接','可以','全部','排版','文档','格式','排好版','行距','字号') for a in range(1,len(word)) if j>=a)-9*(t[j-1].isascii() and t[j-1].isalnum() and t[j].isascii() and t[j].isalnum()))
         out.append(t[:k].strip());t=t[k:].strip()
     return '|'.join(out+[t])
 
@@ -38,6 +38,8 @@ def anchor(t,role,common):
     return ''
 
 def transfer(data,role):
+    if data.get('source_only21') is True:
+        return dict(demo=None,reason=None,seen='仅依据本轮实拍素材',why=WHY[role]+'。依据原片上下文',reference_frames=30)
     cards=[c for c in data['measured'] if not c.get('pedagogical_only') and c.get('replay_of') is None and 0<=c['id']<len(data['examples'])]
     if not cards:raise ValueError('未找到可核实的原示范，需复核参考片')
     goal={'hook':'开头|注意力|聚集','detail':'主体|位置|跟随|细节','question':'引导|注意力','answer':'喜剧|情绪|反差','turn':'强调|放大|转折','reveal':'主体|强调|视觉','payoff':'不动|保持|情绪|喜剧'}.get(role,'稳定|不动')
@@ -62,12 +64,21 @@ def plan(data,brief):
             text=raw
             for a,b in corrections.items():text=text.replace(a,b)
             t=norm(text)
-            if match('逐字稿|字幕由',t) or match(risk,norm(raw)+ ' '+t) or not caption(text) or h-l>6.2 or h-l<.24:continue
+            if match('逐字稿|字幕由',t) or match(risk,norm(raw)+ ' '+t) or not caption(text) or h-l>(9 if data.get('screens212') else 6.2) or h-l<.24:continue
             row=dict(take=take,j=j,lo=l,hi=h,t=t,text=text,i=len(pool),cost=h-l+.12)
             pool.append(row);by[take,j]=row; tokens.update(words(t))
     if not any(t['lines'] for t in data['takes'].values()):
         return editor206.silent_plan(data,duration)
     if brief.get('presentation','auto')=='auto' and not brief.get('evidence') and not brief.get('motion20'):
+        if data.get('screens212'):
+            import screen212,creative213
+            chosen=creative213.story(data,pool,duration,corrections)
+            if chosen:return chosen
+            chosen=screen212.procedure(data,pool,duration,corrections)
+            if chosen:return chosen
+        import sequence215
+        chosen=sequence215.plan(data,pool,duration,corrections)
+        if chosen:return chosen
         import director208
         chosen=director208.procedure(data,pool,duration,corrections)
         if chosen:
