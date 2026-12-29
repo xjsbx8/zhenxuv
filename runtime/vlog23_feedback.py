@@ -2,7 +2,7 @@
 import re,time,json,sqlite3,secrets
 from contextlib import closing
 import render_book as book
-import taste
+import taste,vlog247 as signals
 
 GUIDE=('仅用户提供已发布作品的真实观众反馈时，phase=feedback 带完成的 job 和 args_json。'
  '展示汇总及保存范围，另获用户明确同意后再 learn。不得把模拟、创作者偏好、播放量或导出许可当观众共鸣。')
@@ -74,22 +74,18 @@ def summarize(args):
         raw=args.get('comments')
         if not isinstance(raw,list) or not 1<=len(raw)<=300:raise ValueError('请提供 1–300 条去标识评论')
         c=dict.fromkeys(KEYS,0);seen=set()
+        outcomes=dict.fromkeys(signals.OUTCOMES,0)
         for val in raw:
-            if not isinstance(val,str) or len(val)>300 or re.search(r'@|https?://|[0-9]{7,}',val):raise ValueError('请先移除账号、链接或联系方式')
-            t=re.sub(r'[\W_]+','',val)
+            t=signals.normalize(val)
             if not t or t in seen:continue
             seen.add(t)
-            neg=bool(re.search('没共鸣|没有共鸣|不共鸣|无感|无法共情|没感觉|没被戳中|不像我|不是我|没代入感',t))
-            unclear=bool(re.search('没看懂|看不懂|想表达什么|什么意思|没明白|不知所云',t))
-            pos=bool(re.search('我也是|我也有过|我也经历过|说的就是我|想起了我|让我想起|这就是我|太有共鸣|我也一样|被戳中|和我一样',t))
-            label='other'
-            if unclear:label='confused'
-            elif neg:label='unrelated'
-            elif pos and not re.search(r'不|没|并非|但是|然而|反讽|不是|\?|？',val):label='related'
+            label,kind=signals.classify(t,val)
             c[label]+=1
+            outcomes[kind]+=1
     else:raise ValueError('source 仅支持 survey 汇总或 comments 去标识评论，不能混合')
     if not sum(c.values()):raise ValueError('缺少有效观众反馈')
     out=dict(source=src,counts=c)
+    if src=='comments':out['outcomes']=outcomes
     if 'metrics' in args:
         m=counts(args['metrics'],METRICS)
         if not m['starts'] or not m['completed']<=m['held3']<=m['starts']:raise ValueError('曝光口径不一致，请核对播放、三秒、完播人数')
@@ -110,7 +106,9 @@ def insights():
     for d,t in groups:
         selected=[r for r in history if (r['domain'],r['thread'])==(d,t)]
         result.append(dict(domain=d,thread=t,works=len(selected),
-           counts={k:sum(v['counts'][k] for v in selected) for k in sorted(KEYS)},signal=prior(history,d,t)))
+           counts={k:sum(v['counts'][k] for v in selected) for k in sorted(KEYS)},signal=prior(history,d,t),
+           outcomes={k:sum(v.get('outcomes',{}).get(k,0) for v in selected) for k in signals.OUTCOMES},
+           strategy_notes=signals.learnings(history,d,t)[1]))
     return dict(status='insights',profile=taste.owner(),groups=result,works=len(history),
         note='仅本地已确认的观众汇总。关联强弱不是因果，播放和留存仅用于诊断。')
 
@@ -133,14 +131,16 @@ def dispatch(root,state,req,op,args,reply):
         raise ValueError('仅已导出且回读通过的作品可以学习')
     plan=checked(root/'plan.json')
     context=req.get('dialogue',{});transfer=context.get('angle',{}).get('transfer')
-    if transfer and transfer.get('thread')=='original':raise ValueError('新处境无稳定分类，不将不同经历混合学习')
+    if transfer and not signals.family(transfer):raise ValueError('新处境无稳定分类，不将不同经历混合学习')
     if not transfer or plan.get('transfer')!=transfer or not book.valid(root/'vlog.mp4'):
         raise ValueError('缺少已验证的作品或切入点，不能绑定观众反馈')
     work=book.read(root/'vlog.mp4.receipt')['sha']
     file=root/'audience-pending.json'
     owner=taste.owner()
     if op=='feedback':
-        item,prev,replace=preview(work,transfer['domain'],transfer['thread'],args)
+        item,prev,replace=preview(work,transfer['domain'],signals.family(transfer),args)
+        style=signals.strategy(context['angle'],plan)
+        if style:item['strategy']=style
         ticket=secrets.token_hex(16)
         book.store(file,dict(ticket=ticket,profile=owner,work=work,digest=book.key(item),previous=prev,expires=time.time()+900,used=False))
         diagnostics={}
@@ -149,7 +149,7 @@ def dispatch(root,state,req,op,args,reply):
             diagnostics=dict(held3_rate=round(m['held3']/m['starts'],4),
                              finish_rate=round(m['completed']/m['starts'],4))
         return dict(status='review_feedback',diagnostics=diagnostics,summary=item,ticket=ticket,replace=replace,
-          next='请用户核实是否为本片真实观众、分类及计数是否正确。只在本机保存匿名汇总、成片摘要和处境分类，同片替换。评论分类可能出错。仅收到用户单独答复「确认学习真实反馈」后，phase=learn，user_request 传原答复，args_json 只传 ticket、summary。')
+          next='请用户核实是否为本片真实观众、分类及计数是否正确。仅本机保存匿名分类计数、成片摘要、处境与实际开场及收尾类别、可选留存统计，同片替换。counts 和 outcomes 是同一批评论的两个维度，不要相加。若分类有误先不要确认。评论分类可能出错。仅收到用户单独答复「确认学习真实反馈」后，phase=learn，user_request 传原答复，args_json 只传 ticket、summary。')
     pending=checked(file)
     if (op!='learn' or reply!='确认学习真实反馈' or pending.get('used') or set(args)!={'ticket','summary'}
         or pending['ticket']!=args['ticket'] or pending['digest']!=book.key(args['summary'])

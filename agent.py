@@ -1,4 +1,4 @@
-"""zhenxuv 1.3.5 — a stdio MCP editor with an optional interactive monitor."""
+"""zhenxuv 1.3.6 — a stdio MCP editor with an optional interactive monitor."""
 import sys,os,threading,time,secrets,base64,webbrowser,copy,json,contextlib,traceback
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from pathlib import Path
@@ -1472,7 +1472,7 @@ def serve():
                 ins+=' '+commerce.GUIDE
                 if kimi_flash.enabled and not full_mode:ins=kimi_flash.GUIDE
                 ins=flow16.creative21.GUIDE+' '+ins+' '+flash.decisions175.GUIDE
-                result={'protocolVersion':v if v in ['2025-11-25','2025-06-18','2025-03-26','2024-11-05'] else '2025-06-18','serverInfo':{'name':'zhenxuv','version':'1.3.5'},'capabilities':{'tools':{'listChanged':True}},'instructions':ins}
+                result={'protocolVersion':v if v in ['2025-11-25','2025-06-18','2025-03-26','2024-11-05'] else '2025-06-18','serverInfo':{'name':'zhenxuv','version':'1.3.6'},'capabilities':{'tools':{'listChanged':True}},'instructions':ins}
             elif method=='tools/list':result={'tools':visible_tools()}
             elif method=='ping':result={}
             elif method=='tools/call':

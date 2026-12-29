@@ -34,7 +34,13 @@ def compose(req,cards,brief):
     expressive=any(isinstance(v,dict) and 'beat' in v for v in notes)
     pool={k:[] for k in ROLES};seen=set()
     for v in notes:
-        if not isinstance(v,dict) or set(v)-{'id','seen','meaning','role','line','motif','beat'}:raise ValueError('仅传画面观察，不接收外部素材、剪辑参数或音效')
+        if not isinstance(v,dict) or set(v)-{'id','seen','meaning','role','line','motif','beat','motion','visual'}:raise ValueError('仅传画面观察，不接收外部素材、剪辑参数或音效')
+        if 'visual' in v:
+            import vlog245
+            vlog245.validate(v)
+        if 'motion' in v:
+            import vlog23_motion
+            vlog23_motion.validate(v)
         key=v.get('id');role=v.get('role')
         if key not in cards or key in seen or role not in ROLES:raise ValueError('候选不存在、重复或叙事功能无效')
         seen.add(key)
@@ -53,7 +59,11 @@ def compose(req,cards,brief):
         if expressive:
             story.verify(v)
             if story.literal(v,line):line=''
+        # Spare establishing views have no timing obligation and cannot consume a story beat.
+        if role=='build' and not line and v.get('motion',{}).get('kind')=='scene':
+            continue
         if ctx and ((role=='hook' and key!=angle['opening']) or (role=='close' and key!=angle['closing'])):continue
+        if role=='pivot' and angle.get('voice') and key!=angle['voice']['pivot']:continue
         linked=angle.get('transfer')
         if linked and role==linked['role'] and key!=linked['evidence']['id']:continue
         energy=CURVES[arc][ROLES.index(role)]
@@ -126,6 +136,12 @@ def compose(req,cards,brief):
     if any(not s.get('why') for s in shots):raise ValueError('缺少选镜理由')
     if not captions:raise ValueError('至少一句内心独白承载选题')
     connection=dict(viewer=angle['viewer'],mode=ctx['mode'],opening=angle['opening'],closing=angle['closing']) if ctx else None
+    if angle.get('voice'):
+        import vlog244
+        connection['review']=vlog244.review(seq,captions,angle,intent)
+        if angle.get('participation'):
+            import vlog246
+            connection['participation']=vlog246.check(angle,seq)
     return dict(transfer=angle.get('transfer'),connection=connection,topic=req['topic'],intent=intent,arc=arc,cite=brief['cite'],provided=req['provided'],shots=shots,frames=total,
                 captions=captions,bpm={'reflect':72,'release':96,'quiet':64}[arc],sfx=False,
                 story=story.report(seq,total,captions) if expressive else None,callback=story.echo(seq[0],seq[-1]))

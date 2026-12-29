@@ -46,7 +46,7 @@ def label(cap):
     shadow=np.array(a.filter(ImageFilter.GaussianBlur(5)))
     return start,end,round(H*cy-height/2),np.asarray(a),np.roll(shadow,3,axis=0)
 
-def stamp(im,labels,i):
+def stamp(im,labels,i,accents=None):
     for a,b,y,alpha,shadow in labels:
         if not a<=i<b:continue
         t=min(1,(i-a+1)/7,(b-i)/7)
@@ -55,6 +55,9 @@ def stamp(im,labels,i):
         mask=cv.cvtColor(np.uint8(255-np.minimum(255.,alpha*t+shadow*t*1.45)),cv.COLOR_GRAY2BGR)
         cv.multiply(roi,mask,dst=roi,scale=1/255)
         cv.add(roi,cv.multiply(k,(.90,.96,1,1)),dst=roi)
+        if accents and a in accents:
+            import vlog245_paint
+            vlog245_paint.tint(roi,k[:,:,0],i,accents[a])
     return im
 
 def tone(im):
@@ -66,23 +69,61 @@ def run(job,out,preview=False):
     cv.setNumThreads(3)
     names=validate(job);labels=list(map(label,job['captions']))
     out.mkdir(exist_ok=True)
-    for k in {v['take'] for v in job['shots']}:
+    import vlog23_motion as dynamic, vlog245_paint as paint
+    gallery=paint.collect(job)
+    accents=paint.accent_table(job,ROOT/'fonts/NotoSerifSC-VF.ttf')
+    def finish(im,i):
+        return stamp(tone(im),labels,i,accents)
+
+    takes={v['take'] for v in job['shots']}
+    takes.update(layer['take'] for v in job['shots'] for layer in v.get('motion',{}).get('layers',[]))
+    for k in takes:
         meta=mc.probe(Path(names[k]))
         if abs(meta['w']/meta['h']-9/16)>.004 or mc.determine(meta['stream'])['route']!='passthrough':raise ValueError('本模式仅支持已确认 SDR 竖拍')
     if preview:
-        sheets=[]
+        sheets=[]; checks=[]; visuals=[]
         for s in job['shots']:
             samples=list(read(names[s['take']],s,True))
+            paint.apply(samples,s,out,gallery)
+            dynamic.apply(samples,s,names,out,read,True)
+            if s.get('visual'):
+                row=[]
+                for j in sorted(paint.samples(s)):
+                    image=finish(cv.resize(samples[j],(W,H)),s['at']+j)
+                    tile=cv.resize(image,(198,352),interpolation=3)
+                    cv.putText(tile,s['id']+' '+str(j),(4,18),0,.45,(70,220,255),1,cv.LINE_AA)
+                    row.append(tile)
+                visuals.append(np.hstack(row))
+            if s.get('motion'):
+                m=s['motion']
+                # Every plate boundary plus entry and exit. Include both sides of each cut.
+                cuts=[p['offset'] for p in m['layers']]+[m['last']]
+                if 'fade' in m:cuts.append(m['layers'][-1]['offset']+m['fade']//2)
+                ids=sorted({i for j in cuts for i in (j-1,j) if 0<=i<len(samples)})
+                for a in range(0,len(ids),8):
+                    row=[]
+                    for j in ids[a:a+8]:
+                        image=stamp(tone(cv.resize(samples[j],(W,H))),labels,s['at']+j)
+                        tile=cv.resize(image,(126,224),interpolation=3)
+                        cv.putText(tile,s['id']+' '+str(j),(3,15),0,.41,(70,220,255),1,cv.LINE_AA)
+                        row.append(tile)
+                    row.extend([np.zeros_like(row[0])]*(8-len(row)))
+                    checks.append(np.hstack(row))
             strips=[]
             indices=(6,s['n']//2,s['n']-8)
             if s.get('beat'):
                 anchor=s.get('evidence_frame',s['n']//2)
                 indices=(min(6,anchor-1) if anchor>0 else 0,anchor,max(anchor+1,s['n']-8))
                 indices=tuple(min(s['n']-1,i) for i in indices)
+            if s.get('continuous_from'):indices=(0,*indices[1:])
             for j in indices:
-                im=stamp(tone(cv.resize(samples[j],(W,H))),labels,s['at']+j)
+                im=finish(cv.resize(samples[j],(W,H)),s['at']+j)
                 strips.append(cv.resize(im,(144,256),interpolation=3))
             sheets.append(np.hstack(strips))
+        if visuals:
+            (out/'visual.jpg').write_bytes(cv.imencode('.jpg',np.vstack(visuals),[1,94])[1].tobytes())
+        if checks:
+            (out/'motion.jpg').write_bytes(cv.imencode('.jpg',np.vstack(checks),[1,92])[1].tobytes())
         if len(sheets)%2:sheets.append(np.zeros_like(sheets[0]))
         (out/'proof.jpg').write_bytes(cv.imencode('.jpg',np.vstack([np.hstack(sheets[j:j+2])for j in range(0,len(sheets),2)]))[1].tobytes())
         return
@@ -96,12 +137,19 @@ def run(job,out,preview=False):
     with sp.Popen(proc,stdin=sp.PIPE) as enc:
         for s in job['shots']:
             frames=list(read(names[s['take']],s))
-            motion=steady223.plan(np.stack([cv.cvtColor(cv.resize(im,(270,480),interpolation=3),cv.COLOR_BGR2GRAY)for im in frames]))
+            paint.apply(frames,s,out,gallery)
+            dynamic.apply(frames,s,names,out,read,False)
+            # Preserve the composition approved in proof. Background changes must not
+            # produce false camera movement or crop tracked subjects.
+            if 'motion' in s or 'continuous_from' in s or s.get('visual',{}).get('method') in ('space','push','isolate'):
+                motion=dict(mode='hold',reason='approved_dynamic_composite')
+            else:
+                motion=steady223.plan(np.stack([cv.cvtColor(cv.resize(im,(270,480),interpolation=3),cv.COLOR_BGR2GRAY)for im in frames]))
             s['stabilization']={k:v for k,v in motion.items() if k!='shifts'}
             print(s['at'],s['stabilization'],flush=True)
             for j,im in enumerate(frames):
                 i=s['at']+j
-                frame=stamp(tone(steady223.warp(im,motion,j)),labels,i)
+                frame=finish(steady223.warp(im,motion,j),i)
                 if i>=job['frames']-9:frame=cv.convertScaleAbs(frame,alpha=(job['frames']-1-i)/9)
                 review.expect(frame)
                 enc.stdin.write(memoryview(frame))

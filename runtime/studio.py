@@ -1,7 +1,7 @@
 """M18.1 + M18.2 Creative Studio Orchestrator:
 Observe (Scene Graph + Meta-Tutorial Reverse + Technique Match)
   -> Preview (Local Keyframes + 4-Way Aesthetic/Occlusion Audit, zero full render)
-  -> Perform (Single Master Render + True 10-Layer Editable 1.3.5 Visual Project + Decision Record).
+  -> Perform (Single Master Render + True 10-Layer Editable 1.3.6 Visual Project + Decision Record).
 """
 from __future__ import annotations
 from pathlib import Path
@@ -85,7 +85,7 @@ def command(p, a):
                 layer_format='可直接用 focus="compose" + actions=[...] + keyword/sub_keyword 由本地引擎根据瑞士网格和手势实物轨迹自动编译图层；也可传 layers_json 自定义精细关键帧。',
                 token=token,
                 seconds=round(time.time() - start, 3),
-                next='M18 创作流程：1) 结合讲解、示范图及 measured(已自动剥离讲师画中画/后期标注/暂停重播)理解创作目的；2) 依据各条素材 creative_moments 中的实测对象、手势、微表情与 executable_actions 自由组合剪辑动作（无实物证据时不强加商品特效）；3) 先调用 action="preview" 生成局部关键帧预览并核查构图/遮挡/节奏；4) 确认或微调后调用一次 action="perform" 输出最终成片与 1.3.5 多图层可编辑工程。',
+                next='M18 创作流程：1) 结合讲解、示范图及 measured(已自动剥离讲师画中画/后期标注/暂停重播)理解创作目的；2) 依据各条素材 creative_moments 中的实测对象、手势、微表情与 executable_actions 自由组合剪辑动作（无实物证据时不强加商品特效）；3) 先调用 action="preview" 生成局部关键帧预览并核查构图/遮挡/节奏；4) 确认或微调后调用一次 action="perform" 输出最终成片与 1.3.6 多图层可编辑工程。',
             ),
             [x.read_bytes() for x in images],
         )

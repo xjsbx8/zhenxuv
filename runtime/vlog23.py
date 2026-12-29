@@ -19,6 +19,13 @@ EXAMPLE={'topic':'原样复制选题','tension':'观众熟悉的心理落差','t
          'role':'hook / build / pivot / rest / close 任选一个','line':'内心独白或空串','motif':'可选，同一物件或地点'}]}
 EXAMPLE['observations'][0]['beat']=story.FORMAT
 RULES=story.GUIDE+'至少 hook、pivot、close 各一条。可提交同功能备选。正文每句最多 26 字。每段转折留出画面时间。没有证据就缩短或换思路。'
+import vlog23_motion as motion
+BRIEF += motion.GUIDE
+import vlog245,vlog248
+RULES += motion.GUIDE+vlog245.GUIDE+vlog248.GUIDE
+EXAMPLE['observations'][0]['visual']=vlog245.FORMAT
+EXAMPLE['observations'][0]['motion']=motion.FORMAT
+
 def sources(paths):
     if not isinstance(paths,list) or not 1<=len(paths)<=32:raise ValueError('请明确提供 1–32 个本机视频文件')
     files=[str(lm.media(p,EXT)) for p in paths]
@@ -81,7 +88,7 @@ def result(root):
         raise ValueError('任务超时，请核对工作进程')
     images=[]
     for name in state.pop('images',[]):
-        if not re.fullmatch(r'board[0-9]+[.]jpg|proof[.]jpg|overview[.]jpg',name) or not book.valid(root/name):
+        if not re.fullmatch(r'board[0-9]+[.]jpg|proof[.]jpg|visual[.]jpg|motion[.]jpg|overview[.]jpg',name) or not book.valid(root/name):
             raise ValueError('请核对观察图完整性')
         images.append((root/name).read_bytes())
     return tutorial.message(state,images)
@@ -121,7 +128,7 @@ def command(e,a):
         files=sources(a.get('speakers'))
         chunks=skill.index(docs)
         excerpts=(skill.search(chunks,topic,2) or list(chunks.values())[:2])
-        req=dict(study_only=config.get('study_only',False),topic=topic,provided=files,stamps=fingerprints(files),skill=sha,
+        req=dict(voice_version=1,study_only=config.get('study_only',False),topic=topic,provided=files,stamps=fingerprints(files),skill=sha,
                  excerpts=[dict(id=v['id'],text=v['text'][:490]) for v in excerpts])
         if not Path(lm.ai_python()).is_file():raise ValueError('请安装帧序 AI 环境')
         root=base/uuid.uuid4().hex
@@ -171,10 +178,11 @@ def command(e,a):
             if phase=='ideas':
                 if state['status'] not in ('observed','discovered','pitched','chosen','revise','proof'):raise ValueError('先完成观察')
                 cards=checked(root/'index.json')['cards']
-                pitches=(transfer.enrich(req['discovery'],args,req,cards)
+                if req.get('voice_version') and not req.get('discovery'):raise ValueError('先 discover，核对主旨依据')
+                pitches=(transfer.enrich(req['discovery'],args,req,cards,audience.rows())
                          if req.get('discovery') else dialogue.pitch(req,cards,args))
                 data=dict(status='pitched',job=root.name,study_only=req.get('study_only',False),**pitches,
-                    next='按顺序展示一句话切入点，说明观众会想到什么。fit 仅反映画面条件。只问推荐方向的一个问题。用户指定全自动或跳过时不追问。phase=respond 带原 job、skill_path 和 args_json 的 revision、choice（从1起）、mode（personal 或 skip）。personal 通过 user_request 传本轮用户愿意用于创作的细节，不能代答。选方向无需提供记忆，使用 skip。')
+                    next='按顺序展示一句话切入点，说明观众可能想到的经历和看完的收获。participation 是假设，不代写评论，不承诺传播效果。fit 仅反映画面条件。若 voice.selected 标记超时或措辞风险，说明原因。只呈现能用真实场景说明的观点。只问推荐方向的一个问题。用户指定全自动或跳过时不追问。phase=respond 带原 job、skill_path 和 args_json 的 revision、choice（从1起）、mode（personal 或 skip）。personal 通过 user_request 传本轮用户愿意用于创作的细节，不能代答。选方向无需提供记忆，使用 skip。')
             else:
                 if state['status']!='pitched':raise ValueError('请先提出角度')
                 ctx=dialogue.decide(state,args,a.get('user_request',''))
@@ -183,11 +191,17 @@ def command(e,a):
                 rule=('仅以用户本次补充改变转折和余韵。anchor 取原话中 2–40 字不敏感的片段，在每个 pivot 的 meaning 解释如何用可见动作表达它。字幕不得照搬该片段。'
                       if ctx['mode']=='personal' else '不要传 anchor，不虚构用户经历，用可见动作和开放式感受表达转折。')
                 link=ctx['angle'].get('transfer')
+                if ctx['angle'].get('voice'):
+                    rule+='依据 angle.voice。tension 保留 entry，turn 保留 change，ending 与收尾 meaning 保留 answer，末句可用 last 的具体动作回应，或保留 answer，允许留白。hook、指定 pivot、close 的 seen 分别保留 first、change、last。配合画面说人话，不复读原题。'
+                import vlog246
+                rule+=vlog246.instruction(ctx['angle'].get('participation'))
                 if link:
                     rule+=''.join(link['feedback'].get('tips',[]))
+                    if link.get('bridge'):
+                        rule+='沿用 bridge.point 表达观点，遵守 limit，不把比喻写成事实。'
                     h=link['evidence']
                     rule+=f"选题证据 {h['id']} 须作为 {link['role']}，其 seen 保留可见原词「{h['cue']}」。"
-                data=dict(status='chosen',job=root.name,selection=book.key(ctx),angle=ctx['angle'],mode=ctx['mode'],format=EXAMPLE,
+                data=dict(status='chosen',job=root.name,inventory=vlog248.inventory(req.get('discovery',{})),selection=book.key(ctx),angle=ctx['angle'],mode=ctx['mode'],format=EXAMPLE,
                     next='phase=compose 传原 job 和 skill_path。args_json 在 format 顶层追加 selection。沿用原 topic，采纳 angle 的 arc，opening 做 hook 并用原句，closing 做 close。'+rule+RULES+' 如方向不合适可重交 ideas。')
             if req.get('study_only') and phase=='respond':
                 data['next']='仅选题分析，说明这个角度与画面的关系，到此停止。'
@@ -196,10 +210,14 @@ def command(e,a):
         if req.get('study_only'):raise ValueError('仅选题分析的任务不能编排或导出')
         if phase=='compose':
             if state['status'] not in ('observed','discovered','proof','revise','chosen'):raise ValueError('请等待观察完成')
+            if req.get('voice_version') and not req.get('dialogue',{}).get('angle',{}).get('voice'):
+                raise ValueError('新任务先 discover、ideas、respond 核对开场与主旨')
             import vlog23_plan
+            args=vlog248.prepare(req,args)
             vlog23_plan.compose(req,checked(root/'index.json')['cards'],args)
             book.store(root/'brief.json',args)
         elif (state['status']!='proof' or a.get('approved') is not True or args!={'revision':state['revision']}):
             raise ValueError('须核图、获得导出同意，并传回当前 revision')
         elif state['revision']!=book.key(checked(root/'plan.json')):raise ValueError('方案已变化')
         return launch(root,phase)
+

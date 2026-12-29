@@ -6,7 +6,7 @@ from vlog23_plan import text,wrap,CURVES
 GUIDE=('默认先 phase=ideas，使用原 job 和 skill_path。根据观察图提出 2–3 个不同的观众共鸣点。'
  'topic 已明确时沿用原题，从不同生活经验切入。先想谁会在心里接下一句，写下他会想到的具体小事。'
  '第一句话让人想到自己，末尾用真实细节改变对开头的理解。不要揣测路人的经历和身份。'
- '只问一个能改变剪法、没有预设答案的问题。证据仅够一个方向或用户已定稿可直接 compose。')
+ '只问一个能改变剪法、没有预设答案的问题。证据仅够一个方向可只交一项，原句已指定时保留原文。')
 FORMAT={'ideas':[dict(viewer='观众会想起哪件自己的事',hook='给观众的第一句话',opening='候选编号',
  detail='开场可见事实',turn='情绪变化及其画面依据',ending='能回应开头的具体细节',closing='候选编号',
  arc='reflect / release / quiet',question='给创作者的一个开放问题？')]}

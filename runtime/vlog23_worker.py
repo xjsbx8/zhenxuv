@@ -95,21 +95,34 @@ def work(root,step):
         ranking=vlog23_semantics.rank(root,cards,brief,req.get('dialogue'))
         plan=vlog23_plan.compose(req,cards,brief)
         plan['ranking']=ranking
+        import vlog245
+        motion=vlog245.direct(plan,cards,brief,root,renderer.read,req.get('dialogue',{}).get('angle',{}))
         book.store(root/'plan.json',plan)
         renderer.run(plan,root,True)
         book.seal(root/'proof.jpg')
-        return dict(status='proof',revision=book.key(plan),images=['proof.jpg'],seconds=plan['frames']/30,
-            intent=plan['intent'],transfer=plan.get('transfer'),story=plan.get('story'),connection=plan.get('connection'),ranking=ranking,callback=plan['callback'],shots=plan['shots'],captions=plan['captions'],
-            next='每组三张从左到右前中后，核对实际画面、字幕、隐私和情绪。逐个确认细节仍在镜内，首尾是同一类物件且含义改变。结尾若只是复述，优先留白。需调整则重新 compose。获准后 phase=render，传 job、原 skill_path、approved=true 和 args_json 中的 revision。')
+        images=['proof.jpg']
+        if any('motion' in s for s in plan['shots']):
+            book.seal(root/'motion.jpg')
+            images.append('motion.jpg')
+        if any(s.get('visual') for s in plan['shots']):
+            book.seal(root/'visual.jpg')
+            images.append('visual.jpg')
+        return dict(status='proof',direction=plan.get('direction',{}),visual_review=plan.get('visual_review',[]),revision=book.key(plan),images=images,motion_review=motion,seconds=plan['frames']/30,
+            intent=plan['intent'],transfer=plan.get('transfer'),story=plan.get('story'),connection=plan.get('connection'),ranking=ranking,callback=plan['callback'],shots=[{k:v for k,v in s.items() if k!='visual'} for s in plan['shots']],captions=plan['captions'],
+            next='先看 visual_review 的 recheck 项。遗漏时由 Agent 重看原观察图补全主体和安全空景再 compose 一次，不问用户要标注。证据不足就保留原镜。continuation 核对动作退场和下一镜第一帧是否连续。visual.jpg 每行五帧，核对动作和含义是否一致、运镜是否抢戏、文字能否读清。若不合适改该镜 visual.purpose 为 hold，移除 visual.point 后重新 compose。proof.jpg 每组三张从左到右前中后，核对实际画面、字幕、隐私和情绪。若有换景复核图，每行按时间检查主体边缘、接触面、遮挡、身份和背景是否产生误导。有问题改为 hold 并移除 motion 再 compose。逐个确认细节仍在镜内，首尾是同一类物件且含义改变。结尾若只是复述，优先留白。需调整则重新 compose。获准后 phase=render，传 job、原 skill_path、approved=true 和 args_json 中的 revision。')
     plan=checked(root/'plan.json')
     if plan['provided']!=req['provided']:raise ValueError('素材范围变化')
     if step!='render' or not book.valid(root/'proof.jpg'):raise ValueError('预审无效')
+    if any('motion' in s for s in plan['shots']) and not book.valid(root/'motion.jpg'):
+        raise ValueError('连续换景复核图已变更')
+    if any(s.get('visual') for s in plan['shots']) and not book.valid(root/'visual.jpg'):
+        raise ValueError('视觉编排复核图已变更')
     renderer.run(plan,root)
     book.seal(root/'overview.jpg')
     qa=checked(root/'review.json')
     if not qa['qa']['passed']:raise ValueError('编码回读失败')
     return dict(status='done',video=str(root/'vlog.mp4'),review=qa,images=['overview.jpg'],sfx=False,
-                next='交付时注明无现场声，器乐配乐，无附加音效，运动和隐私仍需看图。以后有真实反馈可用 phase=feedback 核对，禁止自动写入。')
+                next='交付时注明无现场声，器乐配乐，无附加音效，运动和隐私仍需看图。以后仅在用户提供这条已发布作品的真实反馈时用 phase=feedback 汇总。必须先核对再获明确同意才能 learn，禁止模拟或自动写入。')
 
 if __name__=='__main__':
     folder=Path(sys.argv[1]);op=sys.argv[2]
