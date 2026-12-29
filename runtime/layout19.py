@@ -290,6 +290,9 @@ def prepare(cfg,index,events):
         presenter11.plan(e,sc)
         previous=e["layout19"]["captions"][0]["cy"]
     import director207
+    if any(e.get('visual_span') for e in events):
+        import steady223
+        if not steady223.prepare(cfg,events):raise ValueError('切点对应已改变，请重新观察')
     director207.fit(events)
     import director208
     director208.fit(events)
@@ -303,5 +306,5 @@ def prepare(cfg,index,events):
 
 def captions(e):
     return [(max(0,round(a*30)-e['start']),min(e['end']-e['start'],round(b*30)-e['start']),tile(spec),spec)
-            for (a,b,_),spec in zip(e['lines'],e['layout19']['captions']) if not spec.get('headline_only')]
+            for (a,b,_),spec in zip(e['lines'],e['layout19']['captions']) if not spec.get('headline_only') and not spec.get('embedded22')]
 

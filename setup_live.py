@@ -35,7 +35,7 @@ def install(mode):
             for filename,content in [('zhenxuv.kimi-flash.mcp.json',json.dumps({'mcpServers':{'zhenxuv':kimi_server}},ensure_ascii=False,indent=2)),('zhenxuv.flash.mcp.json',json.dumps({'mcpServers':{'zhenxuv':flash_server}},ensure_ascii=False,indent=2)),('zhenxuv.mcp.json',json.dumps({'mcpServers':{'zhenxuv':server}},ensure_ascii=False,indent=2)),('zhenxuv.toml.example',block)]:
                 (root/filename).write_text(content,encoding='utf-8')
                 print(root/filename)
-            print('支持 Kimi Flash 配置、豆包工作、Codex 等兼容本地 MCP 的 Agent。')
+            print('以上为本机配置文件。豆包工作用户请运行 Run.cmd doubao 或 zsh Run.sh doubao，获取经过自检的连接字段。')
             print('本地 MCP / stdio\ncommand =',sys.executable,'\nargs =',json.dumps(args,ensure_ascii=False))
             return
     old=cfg.read_bytes() if cfg.exists() else b''

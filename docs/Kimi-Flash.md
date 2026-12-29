@@ -4,11 +4,13 @@
 
 ## 如何连接
 
+使用豆包工作内的 Kimi 模型时，先按[豆包工作接入](../README.md#豆包工作接入)操作，无需重复添加服务。下面的独立配置适用于其他宿主。
+
 1. 解压到独立目录，按主 README 配置依赖。Windows 运行 `MCP-Config.cmd`，macOS 运行 `zsh Run.sh config`。
 2. 在兼容 stdio 和图像工具结果的宿主中，使用生成的 `zhenxuv.kimi-flash.mcp.json`。若已有帧序服务，更新其 command、args 和 env 即可，避免同名重复注册。更换目录后重新生成配置。
 3. 在宿主选择 K3.2 Flash。重连后让 Agent 查看帧序工具模式，应为 `kimi-flash`，初始显示 5 个工具。配置本身不能证明当前使用的是哪款模型。
 
-通用配置会识别宿主提供的 `kimi-k3.2-flash` 或 `k3.2-flash` 标识。未提供模型时，Kimi Work、Kimi Code、kimi-cli 等客户端名称也会启用此预设。豆包等宿主只传客户端名称时，请选择上面的独立配置。可设置环境变量 `FRAME_TOOL_PROFILE=kimi-flash` 强制启用，或用 `core`、`full` 退出。若宿主无法热刷新工具列表，用 `full` 重连。
+通用配置会识别宿主提供的 `kimi-k3.2-flash` 或 `k3.2-flash` 标识。未提供模型时，Kimi Work、Kimi Code、kimi-cli 等客户端名称也会启用此预设。其他宿主只传客户端名称时，请选择上面的独立配置。可设置环境变量 `FRAME_TOOL_PROFILE=kimi-flash` 强制启用，或用 `core`、`full` 退出。若宿主无法热刷新工具列表，用 `full` 重连。
 
 ## 怎么用
 

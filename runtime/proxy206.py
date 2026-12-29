@@ -102,5 +102,7 @@ def features(frames,rows,lines,silent,fps,duration,digest):
             settled=bool(hi-group[-1]>=fps*.7 and np.percentile(change[hi-3:hi],75)<cutoff),
             score=round(float(np.log1p(change[peak])+np.log1p(diff)+.6*sum(j in anchors for j in group)),3))
         beats.append(event)
+    import anchor223
+    anchor223.edges(beats,gs,fps)
     return dict(quality=[],beats=beats)
 

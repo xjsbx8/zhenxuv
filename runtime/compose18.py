@@ -373,6 +373,11 @@ def scene(e: dict, font: str, cfg: dict, plane_sink=None):
 
     def draw(im: np.ndarray, i: int) -> np.ndarray:
         mark('frames')
+        policy=e.get('layout19',{}).get('steady223',{})
+        if policy.get('mode')=='steady':
+            import steady223
+            im=steady223.warp(im,policy,i)
+            mark('steady223')
         if pane212 is not None:return pane212.draw(im,i,mark,plane_sink)
         fx207=e.get('layout19',{}).get('direction207',{})
         if fx207.get('camera'):
@@ -620,18 +625,22 @@ def scene(e: dict, font: str, cfg: dict, plane_sink=None):
 
         return im
 
-    # Compare native pixels before subtitles. Preview checks all samples. Final
-    # checks first, last and 2 fps to limit memory traffic on long renders.
+    # Count each changed pre-caption frame once. Ops represent co-occurrence, not attribution.
     pixels=e['_pixels21']=dict(checked=0,changed=0)
+    frames=e['_frames223']=dict(processed=0,changed=0,by_op={})
     def observed(im,i):
-        compare=cfg.get('op')!='perform' or i%15==0 or i==n-1
-        if compare:before=im.copy()
+        before=im.copy()
         ops.clear()
         rendered=draw(im,i)
         if e.get('stack212'):ensemble212.note(e,i,ops)
-        if compare:
-            pixels['checked']+=1
-            pixels['changed']+=int(cv.norm(before,rendered,cv.NORM_INF)>0)
+        changed=cv.norm(before,rendered,cv.NORM_INF)>0
+        pixels['checked']+=1
+        pixels['changed']+=int(changed)
+        frames['processed']+=1
+        if changed:
+            frames['changed']+=1
+            for op in sorted(ops-{'frames'}):
+                frames['by_op'][op]=frames['by_op'].get(op,0)+1
         return rendered
     observed.close=pane212.close if pane212 else lambda:None
     return observed

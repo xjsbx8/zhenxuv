@@ -1,0 +1,10 @@
+# Generated per-machine connector settings
+/zhenxuv*.mcp.json
+/zhenxuv.toml.example
+/zhenxuv.doubao.html
+/.ai/
+/.venv/
+/Projects/
+/ReferenceLibrary/
+/MediaIntelligence/
+__pycache__/

@@ -169,7 +169,7 @@ def _caption(e,core,focus,limit=68):
     for (a,b,_),cap in zip(e['lines'],pages):
         i=max(0,round(a*RATE)-e['start'])
         j=min(e['end']-e['start'],round(b*RATE)-e['start'])
-        if not i<=focus<j or j-i<16 or cap['text'].count(core)!=1 or cap.get('headline_only'):continue
+        if not i<=focus<j or j-i<16 or cap['text'].count(core)!=1 or cap.get('headline_only') or cap.get('embedded22'):continue
         left,right=cap['text'].split(core)
         base=cap['size']
         for sz in range(limit,base-1,-2):
@@ -439,7 +439,9 @@ def plan(cfg,index,events):
     import creative213
     documents=creative213.author(index,events,cfg)
     if any(e.get('performance215') for e in events):
-        import stage215
+        import stage215,interaction22
+        for e,band in zip(events,interaction22.text_bands(events,index)):
+            interaction22.bake(e,band)
         stage215.compose_plan(events,index)
     recent=-1000
     for pos,e in enumerate(events):
@@ -451,6 +453,7 @@ def plan(cfg,index,events):
             recent=e['at']+e['stack212']['end']
             continue
         if e.get('focus')!='compose' or not e.get('layout19'):continue
+        if e['layout19'].get('source_text22'):continue
         gate=_gated(e)
         if e.get('screen212'):
             prior=e['screen212'].get('prior')

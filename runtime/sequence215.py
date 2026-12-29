@@ -99,7 +99,9 @@ def plan(data,pool,seconds,corrections):
         if face and role=='response':score+=.5*float(face['confidence'])
         ranked.append(dict(x,role=role,word=k,score=score,contact=c,action=hand,
                       face_event={k:face[k] for k in ('kind','apex_t','release_t','confidence')} if face else None))
-    if not any(r['role']=='show' and r['action'] for r in ranked):return
+    import discovery22
+    continuous=discovery22.contiguous(data,pool,seconds,refs)
+    if not continuous and not any(r['role']=='show' and r['action'] for r in ranked):return
     # Grow locally linked alternatives, with restart, contradiction and retake guards.
     paths=[]
     def standalone(a):
@@ -147,11 +149,13 @@ def plan(data,pool,seconds,corrections):
             if seq[-1]['role']=='response' and any(len(r['word'])>=2 and r['word'] in seq[-1]['t'] for r in seq if r['role']=='show'):
                 score+=2.4
             paths.append((score,seq,cost))
-    if not paths:return
-    score,seq,cost=max(paths,key=lambda v:v[0])
+    if not paths and not continuous:return
+    use_continuous=bool(continuous and (not paths or continuous[0]>max(p[0] for p in paths)*.65
+        or data['takes'][continuous[1][0]['take']].get('source_text22')))
+    score,seq,cost=continuous if use_continuous else max(paths,key=lambda v:v[0])
     # Recover an earlier question only if it mentions the demonstrated region,
     # is supported by a visible presenter and agrees with the spoken result.
-    if seq[0]['role']=='show':
+    if not use_continuous and seq[0]['role']=='show':
         area=r'眼|眉|鼻|唇|脸|皮肤|头发|头皮|衣服|鞋|桌面|相机|屏幕|杯|锅|厨房|牙齿|肩|腰|手臂|车窗'
         seent=set(re.findall(area,''.join(x['t'] for x in seq)))
         choices=[]
@@ -224,7 +228,7 @@ def plan(data,pool,seconds,corrections):
                       support=ref,face_event=row['face_event'],predecessor=i-1 if i else None),**tr))
     import beats216
     beats216.apply(data,seq,shots)
-    return dict(version='21.6',strategy='performance_sequence',ranking206={},target_s=seconds,shots=shots,
+    return dict(version='22.2' if use_continuous else '21.6',strategy='continuous_demo' if use_continuous else 'performance_sequence',ranking206={},target_s=seconds,shots=shots,
                 eligible=len(pool),estimated_s=round(cost,2),corrections=corrections,score=round(score,3),calibration='relative')
 
 

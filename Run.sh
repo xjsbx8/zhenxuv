@@ -31,6 +31,7 @@ case "${1:-}" in
   verify-export) exec "$PY" -B -u runtime/verify_jy_export.py "${2:-}" "${3:-}" ;;
   install-local) [[ $# == 3 ]] || { echo "请指定可编辑草稿及目标草稿根目录"; exit 1; }; exec "$PY" -B runtime/jy_client.py "$2" --root "$3" ;;
   verify) exec .ai/bin/python -B verify_platform.py ;;
+  doubao) exec "$PY" -B -u setup_doubao.py ;;
   demo) exec "$PY" -B -u runtime/demo_client.py ;;
   sdk)
     [[ -x .venv/bin/python ]] || "$PY" -m venv .venv

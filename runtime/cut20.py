@@ -26,7 +26,7 @@ def caption_check(e):
     items=[]
     title=fx.get('title') or {}
     for (a,b,_),s in zip(e['lines'],layout['captions']):
-        if s.get('headline_only'):continue
+        if s.get('headline_only') or s.get('embedded22'):continue
         start,stop=round(30*a)-e['start'],round(30*b)-e['start']
         boxes=[]
         for row in e.get('_tracking_rows') or []:

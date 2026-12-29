@@ -34,7 +34,7 @@ from tokens18 import (
 ROOT = Path(__file__).resolve().parents[1]
 MODELS_DIR = ROOT / 'models'
 CACHE_DIR = ROOT / 'MediaIntelligence' / 'scene18'
-SCENE_REV = 'scene21-4-held-v1'
+SCENE_REV = 'scene22-3-anchor-v1'
 
 MODEL_AUDIT = {
     'rvm_mobilenetv3': {
@@ -531,6 +531,8 @@ def analyze_take(
     # Select top creative windows for Tier-2 fine analysis (up to 6 expressive windows + start/end)
     ranked_win = sorted(candidate_windows, key=lambda w: -w['priority_score'])
     selected_indices = sorted({w['sentence_index'] for w in ranked_win[:6]} | ({0, len(lines) - 1} if lines else set()))
+    import discovery22,interaction22
+    selected_indices=sorted(set(selected_indices)|discovery22.windows(candidate_windows))
     if not selected_indices:
         selected_indices = [-1]
 
@@ -616,6 +618,17 @@ def analyze_take(
                 local_objs[:4],
                 local_hands[:4],
             )
+        # Cheap coverage for speech between the expensive matte/recognition windows.
+        # Keep these sparse samples out of dense action estimates.
+        sparse22={}
+        for idx,(a,b,txt) in enumerate(lines):
+            if idx in selected_indices or not (discovery22.PRODUCT.search(txt) or discovery22.ACT.search(txt)):continue
+            for fi in sorted({round((a+(b-a)*r)*scan_fps) for r in (.23,.54,.82)}):
+                if not 0<=fi<len(all_frames):continue
+                rgb=cv.cvtColor(all_frames[fi],cv.COLOR_BGR2RGB)
+                face=_analyze_face_frame(suite,rgb)
+                hands=_analyze_hands_frame(suite,rgb,face['box'] if face else None)
+                sparse22.setdefault(idx,[]).append(dict(t=fi/scan_fps,face=face,hands=hands or [],sentence_index=idx))
     finally:
         perf_events = performance18.detect_performance_events(timeline_rows)
         object_tracks, obj_relations = relations18.link_and_track_relations(object_detections, hand_samples, face_samples)
@@ -692,14 +705,14 @@ def analyze_take(
         expr_peak = max((f['arousal'] for f in win_faces), default=0.2)
         import performance214
         sight=[]
-        for row in timeline_rows:
+        for row in sparse22.get(s_idx,timeline_rows):
             if row['sentence_index']!=s_idx:continue
             loc=min(len(all_frames)-1,round(row['t']*scan_fps))
             sm=cv.resize(all_frames[loc],(270,480),interpolation=cv.INTER_AREA)
             items=performance214.outlines(sm,row)
-            sight.append([bool(items),any(d['grip'] for d in items),bool(performance214.implement(sm,row)),bool(row.get('face'))])
+            sight.append([bool(items),any(d['grip'] for d in items),bool(performance214.implement(sm,row)),bool(row.get('face')),bool(row.get('hands')),frame_deltas[loc]>44])
         creative_moments.append({
-            'contact214':dict(zip(('outline','grip','tool','face'),map(sum,zip(*sight)))), 
+            'contact214':dict(zip(('outline','grip','tool','face','hands','cuts'),map(sum,zip(*sight)))),
             **cw,
             'duration': round(lb - la, 3),
             'is_opening': s_idx == 0,
@@ -730,6 +743,7 @@ def analyze_take(
 
     result = {
         'schema': SCENE_REV,'sheet_key':take_id,
+        'source_text22':interaction22.source_text(all_frames) if lines else None,
         'proxy206':decode_meta,
         'visual206':proxy206.features(all_frames,timeline_rows,lines,silent,scan_fps,duration,digest),
         'silent20':silent,

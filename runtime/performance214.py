@@ -23,15 +23,20 @@ def outlines(im,row):
     bright=np.uint8((g>max(122,np.percentile(g,68)))&(hsv[:,:,1]<112))*255
     chroma=np.uint8((hsv[:,:,1]>98)&(g>52))*255
     candidates=[]
-    for mask in [edge,bright,chroma]:
-        mask=cv.morphologyEx(mask,cv.MORPH_CLOSE,np.ones((5,5),np.uint8))
+    # A printed pack can contain many disconnected logos with similar luminance.
+    # Merge saturated ink at package scale, without assuming its hue or identity.
+    packs=np.uint8((hsv[:,:,1]>150)&(hsv[:,:,2]>74))*255
+    packs=cv.morphologyEx(packs,cv.MORPH_CLOSE,np.ones((3,3),np.uint8))
+    packs=cv.morphologyEx(packs,cv.MORPH_OPEN,np.ones((9,9),np.uint8))
+    for idx,mask in enumerate([edge,bright,chroma,packs] if pts else [edge,bright,chroma]):
+        if idx!=3:mask=cv.morphologyEx(mask,cv.MORPH_CLOSE,np.ones((5,5),np.uint8))
         for contour in cv.findContours(mask,cv.RETR_LIST,cv.CHAIN_APPROX_SIMPLE)[0]:
             x,y,a,b=cv.boundingRect(contour)
-            if y<.19*h or not .018<a*b/(w*h)<.36 or min(a,b)<.115*w:continue
+            if y<.12*h or not .007<a*b/(w*h)<.36 or min(a,b)<.076*w:continue
             area=cv.contourArea(contour)
             if area<.42*a*b:continue
             hull=cv.convexHull(contour)
-            if area<cv.contourArea(hull)*.78:continue
+            if area<cv.contourArea(hull)*(.70 if idx==3 else .78):continue
             poly=cv.approxPolyDP(hull,.019*cv.arcLength(hull,True),True)
             if not 4<=len(poly)<=14:continue
             box=cv.minAreaRect(hull)
@@ -43,12 +48,17 @@ def outlines(im,row):
                 if u+.08*m<cx<u+.92*m and v<cy<v+n:continue
                 if cv.pointPolygonTest(hull,(u+m*.5,v+n*.55),False)>=0:continue
             contact=min((abs(cv.pointPolygonTest(hull,p,True)) for p in pts),default=999)
+            if area<2600 and (contact>w*.055 or area<.68*l*s):continue
             pad=np.zeros_like(g)
             cv.drawContours(pad,[contour],-1,255,-1)
             ring=(cv.dilate(pad,np.ones((11,11),np.uint8))>0)&(pad==0)
             if not ring.any():continue
             core=g[pad>0]
             contrast=abs(float(np.median(core))-float(np.median(g[ring])))
+            if idx==3:
+                if contact>w*.06 or area<.66*l*s or area<.022*w*h:continue
+                sat=hsv[:,:,1]
+                contrast=max(contrast,.68*(float(np.median(sat[pad>0]))-float(np.median(sat[ring]))))
             if contrast<22 or core.std()<5:continue
             # Without a visible grip the region needs structural and motion confirmation.
             shape=area/max(1,l*s)
@@ -170,4 +180,5 @@ def select(rows,kind,frame,n,confirmed=False):
     if not options:return
     if len(options)>1 and kind=='shape' and options[0][0]-options[1][0]<4:return
     return options[0][1]
+
 

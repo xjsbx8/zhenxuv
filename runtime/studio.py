@@ -1,7 +1,7 @@
 """M18.1 + M18.2 Creative Studio Orchestrator:
 Observe (Scene Graph + Meta-Tutorial Reverse + Technique Match)
   -> Preview (Local Keyframes + 4-Way Aesthetic/Occlusion Audit, zero full render)
-  -> Perform (Single Master Render + True 10-Layer Editable 1.1.2 Visual Project + Decision Record).
+  -> Perform (Single Master Render + True 10-Layer Editable 1.1.3 Visual Project + Decision Record).
 """
 from __future__ import annotations
 from pathlib import Path
@@ -85,7 +85,7 @@ def command(p, a):
                 layer_format='可直接用 focus="compose" + actions=[...] + keyword/sub_keyword 由本地引擎根据瑞士网格和手势实物轨迹自动编译图层；也可传 layers_json 自定义精细关键帧。',
                 token=token,
                 seconds=round(time.time() - start, 3),
-                next='M18 创作流程：1) 结合讲解、示范图及 measured(已自动剥离讲师画中画/后期标注/暂停重播)理解创作目的；2) 依据各条素材 creative_moments 中的实测对象、手势、微表情与 executable_actions 自由组合剪辑动作（无实物证据时不强加商品特效）；3) 先调用 action="preview" 生成局部关键帧预览并核查构图/遮挡/节奏；4) 确认或微调后调用一次 action="perform" 输出最终成片与 1.1.2 多图层可编辑工程。',
+                next='M18 创作流程：1) 结合讲解、示范图及 measured(已自动剥离讲师画中画/后期标注/暂停重播)理解创作目的；2) 依据各条素材 creative_moments 中的实测对象、手势、微表情与 executable_actions 自由组合剪辑动作（无实物证据时不强加商品特效）；3) 先调用 action="preview" 生成局部关键帧预览并核查构图/遮挡/节奏；4) 确认或微调后调用一次 action="perform" 输出最终成片与 1.1.3 多图层可编辑工程。',
             ),
             [x.read_bytes() for x in images],
         )
@@ -166,7 +166,11 @@ def _cached_ref_strips(ref_path: str, teacher_dir: Path, lines: list[list]) -> l
             if f.is_file():
                 shutil.copy2(f, teacher_dir / f.name)
         return json.loads((cdir / 'examples.json').read_text('utf8'))
-    examples = strips(teacher_dir, board(ref_path, teacher_dir, 'ref', 0.6), lines)
+    from teach import examples as identify
+    if not lines:return []
+    meta=board(ref_path, teacher_dir, 'ref', 0.6)
+    if not identify(lines,meta):return []
+    examples = strips(teacher_dir, meta, lines)
     cdir.mkdir(parents=True, exist_ok=True)
     for f in list(teacher_dir.glob('ref*.jpg')) + list(teacher_dir.glob('lessons*.jpg')) + [teacher_dir / 'examples.json']:
         if f.is_file():
@@ -190,7 +194,7 @@ def observe(cfg: dict, out: Path) -> dict:
     examples = _cached_ref_strips(cfg['reference'], teacher, lines) if cfg.get('reference') else []
     import concurrent.futures
     def reverse208():
-        if not cfg.get('reference'):return [],t1
+        if not examples:return [],t1
         return study18.learn(teacher,lines,examples,cfg['reference']),time.time()
     executor=concurrent.futures.ThreadPoolExecutor(1)
     worker=executor.submit(reverse208)
@@ -205,19 +209,27 @@ def observe(cfg: dict, out: Path) -> dict:
 
     # Step 1: Transcribe takes sequentially (shared CTranslate2 Whisper instance is thread-optimized internally)
     take_pre = {}
+    rotations={}
     for key, f in cfg['files'].items():
         d = out / key
         d.mkdir(exist_ok=True)
-        tags = json.loads(sp.check_output(['ffprobe', '-v', 'error', '-show_format', '-of', 'json', f]))['format']
+        probe=json.loads(sp.check_output(['ffprobe','-v','error','-select_streams','v:0',
+            '-show_entries','format:format_tags:stream_tags=rotate:stream_side_data=rotation','-of','json',f]))
+        tags=probe['format']
+        stream=(probe.get('streams') or [{}])[0]
+        rot=next((s['rotation'] for s in stream.get('side_data_list',[]) if 'rotation' in s),
+                 stream.get('tags',{}).get('rotate',0))
+        rotations[key]=int(round(float(rot)))%360
         if any('aigc' in k.lower() for k in tags.get('tags', {})):
             raise ValueError('排除含生成标记的素材')
         duration = float(tags['duration'])
-        if duration > 300:
-            raise ValueError('单条限五分钟')
+        if duration > 600:
+            raise ValueError('单条限十分钟')
         transcript = _cached_listen(f, d)
         if cfg.get('recordings') and transcript:
             import speech212
             transcript=speech212.recover(f,d,transcript)
+        if duration>300 and transcript:raise ValueError('口播单条限五分钟')
         take_pre[key] = (f, d, duration, transcript)
 
     # Step 2: Parallelize contact-sheet board + single-pass two-tier scene18 across CPU workers!
@@ -261,6 +273,7 @@ def observe(cfg: dict, out: Path) -> dict:
             })
 
         takes[key] = {
+            'source_text22':sc.get('source_text22'),
             'lines': transcript,
             'visual206':sc.get('visual206',{}),
             'proxy206':sc.get('proxy206',{}),
@@ -307,6 +320,25 @@ def observe(cfg: dict, out: Path) -> dict:
                 'strengths': potential['by_take'][k]['strengths'],
             }
 
+    import anchor223,steady223
+    ref223={}
+    relay=[]
+    orientation=steady223.orientation_review(rotations)
+    if not any(t['lines'] for t in takes.values()):
+        ref223=anchor223.reference(cfg.get('reference'))
+        pairs=anchor223.relay(dict(takes=takes,reference223=ref223),60*30)
+        if pairs:
+            checks=[dict(take=k,start=b['start'],end=b['end'],visual_span=True,
+                         layout19={},relay223=True) for k,b in pairs]
+            if steady223.prepare(cfg,checks):
+                relay=[dict(take=k,id=b['id']) for k,b in pairs]
+            else:ref223['declined']='切点原帧未确认共用视觉细节'
+        elif ref223.get('intent')=='anchor_cut':
+            ref223['declined']='素材中没有足够接近的同位置视觉细节'
+    for t in takes.values():
+        for b in t['visual206'].get('beats',[]):
+            b.pop('head223',None)
+            b.pop('tail223',None)
     (out / 'scenes18.json').write_text(json.dumps(scenes_full, ensure_ascii=False), 'utf8')
     import design_refs19 as refs
     if cfg.get('proofs'):
@@ -316,6 +348,7 @@ def observe(cfg: dict, out: Path) -> dict:
     import screen212
     screens=screen212.observe(cfg.get('recordings',{}),out,takes)
     return dict(
+        reference223=ref223,relay223=relay,orientation223=orientation,
         screens212=screens,
         design19=refs.candidates(learned),
         measured=measured,
@@ -480,8 +513,8 @@ def mix(cfg: dict, events: list[dict], out: Path) -> int:
             w=np.zeros((b-a)*1600,'f')
             buf=raw[a*1600:b*1600]
             w[:len(buf)]=buf
-            if not idx or events[idx-1]['end']!=a:w[:240]*=np.linspace(0,1,240)
-            if idx+1==len(events) or events[idx+1]['start']!=b:w[-240:]*=np.linspace(1,0,240)
+            if not idx or events[idx-1]['take']!=k or events[idx-1]['end']!=a:w[:240]*=np.linspace(0,1,240)
+            if idx+1==len(events) or events[idx+1]['take']!=k or events[idx+1]['start']!=b:w[-240:]*=np.linspace(1,0,240)
             parts.append(w);pos+=b-a
             continue
         n = len(raw) // 1600
@@ -755,9 +788,12 @@ def scene(e, font):
     word = e.get('word', '')
     title = label(word, font, 90 if focus == 'isolate' else 55, '#ffe08c') if word else None
     e.update(matte_frames=0, tracked=0, outline_frames=0)
+    pixels=e['_pixels21']=dict(checked=0,changed=0)
+    frames=e['_frames223']=dict(processed=0,changed=0,by_op={})
 
     def apply(im, i):
         nonlocal prev, cx, cy
+        original=im.copy()
         t = i / 30.0
         timeleft = (n - 1 - i) / 30.0
         if mask is not None and t < 1.85:
@@ -795,6 +831,12 @@ def scene(e, font):
                 else:
                     paste(im, title, 140 + title.shape[1] // 2, 1224, opacity)
                     cv.line(im, (84, 1226), (84 + int(36 * opacity), 1226), (135, 221, 255), 5, cv.LINE_AA)
+        changed=int(cv.norm(original,im,cv.NORM_INF)>0)
+        pixels['checked']+=1
+        frames['processed']+=1
+        pixels['changed']+=changed
+        frames['changed']+=changed
+        if changed:frames['by_op']['legacy_'+focus]=frames['changed']
         now = (e['start'] + i) / 30.0
         for j, (a, b, _) in enumerate(e['lines']):
             if a - 0.04 <= now < b + 0.04:
@@ -901,7 +943,7 @@ def preview(cfg: dict, out: Path) -> dict:
             close=getattr(draw_fn,'close',None)
             if close:close()
 
-        for field in ('_draw212','_used21','_pixels21'):
+        for field in ('_draw212','_used21','_pixels21','_frames223'):
             if field in e:target[field]=e[field]
         if enabled and sorted(records)!=sample_rel:raise ValueError('预审缺少成片核对帧')
         ensemble212.verify_draw(e)
@@ -1122,6 +1164,7 @@ def perform(cfg: dict, out: Path) -> dict:
             {
                 'shot': idx + 1,
                 'draw_calls21':events[idx].get('_used21',{}),
+                'frames223':events[idx].get('_frames223',{}),
                 'render212':ensemble212.coverage(events[idx]),
                 'pixel_samples21':events[idx].get('_pixels21',{}),
                 'take': e['take'],

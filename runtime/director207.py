@@ -135,13 +135,16 @@ def fit(events):
         if beat=='method':acts=[a for a in acts if a.get('side')!='face']
         # Expressive change and spoken stress must coincide. No synthetic action on an offscreen hand.
         act=min(acts,key=lambda a:abs(a['apex_t']*30-cue)) if acts else None
-        if act and beat in ('reversal','method') and n>=40 and h<.52:
+        if (act and beat in ('reversal','method') and n>=52 and h<.52
+            and act['confidence']>=.75 and abs((e['lesson207'].get('change') or 1)-1)>=.06
+            and max(f[0]+f[2]/2 for f in faces)-min(f[0]+f[2]/2 for f in faces)<.09
+            and max(f[1]+f[3]/2 for f in faces)-min(f[1]+f[3]/2 for f in faces)<.09):
             peak=round(act['apex_t']*30)
             center=[x+w/2,y+.44*h]
             if act.get('side')!='face':
                 center=[.65*a+.35*b for a,b in zip(center,act['anchor_xy'])]
             apex=round((2*cue+peak)/3)
-            depth=min(.094,max(.032,(.55-h)*.5),max(.034,abs(1-(e['lesson207']['change'] or 1))*.52))
+            depth=min(.047,max(.032,(.55-h)*.5),max(.034,abs(1-(e['lesson207']['change'] or 1))*.52))
             if apex>=10 and n-apex>=14 and all(f[0]>.045 and f[0]+f[2]<.955 and f[1]>.055 for f in faces):
                 fx.update(camera=dict(start=max(0,apex-17),peak=apex,hold=min(n-12,apex+12),end=min(n-1,apex+34),
                     amount=round(depth,4),center=center,reason=act['kind'],observed=peak),mode='动作跟随')

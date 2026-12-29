@@ -5,6 +5,9 @@ def command(p,a):
     import director_access as access,live_media as lm,media_color as mc,tutorial,teach_bridge
     start=time.perf_counter()
     auto=a['action']=='autotravel'
+    if auto and a.get('reference'):
+        import trip224
+        return trip224.command(p,a)
     if auto and (not a.get('music_path') or not a.get('approved') or any(k in a for k in ['lyrics','subjects','scenes','bpm'])):raise ValueError('全自动模式需提供音乐、素材与导出许可，无需预填分镜、歌词或节奏')
     if auto or a['action']=='survey':
         p._trip=None

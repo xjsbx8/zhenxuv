@@ -5,7 +5,7 @@ Keeps full creative freedom within 3-5 main MCP calls via `frame_flash`:
    reverse-engineers tutorial techniques, and pre-filters executable_actions (with async `wait` safety).
 2. `m18_preview`: Compiles semantic `actions` + `keyword` locally (zero pixel/keyframe math for Flash model!),
    renders keyframe storyboard `preview.jpg`, and returns 4-way aesthetic/occlusion check.
-3. `m18_perform`: Renders the single final 1080x1920 master MP4 + true 10-layer 1.1.2 editable Visual Project.
+3. `m18_perform`: Renders the single final 1080x1920 master MP4 + true 10-layer 1.1.3 editable Visual Project.
 """
 from __future__ import annotations
 from pathlib import Path
@@ -55,7 +55,7 @@ def validate_request(env, a: dict, base: Path) -> tuple[dict, list]:
             'proofs': {f'P{i+1:02d}':str(p) for i,p in enumerate(proofs)},
         }
         sig = [(str(p), p.stat().st_size, p.stat().st_mtime_ns) for p in inputs]
-        return params, [*sig, 'M21.8-observe-v1']
+        return params, [*sig, 'M22.3-observe-v2']
 
     parent = base / _clean_job(a.get('job', ''))
     prior = book.read(parent / 'result.json')
@@ -256,6 +256,9 @@ def execute(env, params: dict, root: Path, progress) -> tuple[dict, list[bytes]]
             'digests20':{k:meta['source_hashes'][str(v)] for k,v in params.get('proofs',{}).items()},
             'proofs19':{k:Path(v).name for k,v in params.get('proofs',{}).items()},
             'design19':dict(profiles=len(data.get('design19',[])),current=sum(r['origin']=='reference' for r in data.get('design19',[]))),
+            'reference223':data.get('reference223'),
+            'anchor_matches':max(0,len(data.get('relay223',[]))-1),
+            'orientation223':data.get('orientation223',[]),
             'measured_demos': [m for m in data['measured'] if not m.get('pedagogical_only')],
             'excluded_pedagogical_demos': [m['id'] for m in data['measured'] if m.get('pedagogical_only')],
             'teacher_lines': [[i, r[2]] for i, r in enumerate(data['teacher'])],
@@ -285,6 +288,10 @@ def execute(env, params: dict, root: Path, progress) -> tuple[dict, list[bytes]]
         payload['source_only21']=not bool(params['reference'])
         if payload['source_only21']:
             payload['next']='本轮无参考片。先核图和原声，m18_preview 省略 shots，证据静帧用 objects20 登记，禁止猜测。无口播保留原景无字幕。核准预审结果后再 m18_perform。'
+        if not any(t['lines'] for t in compact_takes.values()):
+            payload['next']='无对白。核对 reference223 与实拍，m18_preview 省略 shots。无连续证据保留原景，不逐刀硬套。核对方向、隐私和切点后才可批准 m18_perform。'
+        if payload['orientation223']:
+            payload['next']='orientation223 中的旋转标记与其他实拍相反，请核对是否倒置。'+payload['next']
         if payload['screens212']:
             payload['next']='核对 screen212 三帧图与原声。m18_preview 省略 shots，自主匹配真实变化。无法确定则保留原构图。若有同分候选可用 brief.screens212=[{take,line,event,seen,privacy}]，line 为零起句号，seen 为该变化区域确实可读的短语，确认隐私后才填 clear。'+payload['next']
         return payload, [x.read_bytes() for x in imgs if x.is_file()]
@@ -340,10 +347,16 @@ def _process(env,params,root,progress,obs_root,sess,studio_dir):
             'objects20':params['objects20'],
             'next': (
                 '核对预览图与 aesthetic_audit。若无遮挡/节奏问题，第3步调用 frame_flash(action="m18_perform", '
-                'job=本次预览job, approved=true, 自动编导时省略shots，手动则传原分镜, music_path=可选配乐) 完成唯一正式成片与 1.1.2 多图层工程导出。'
+                'job=本次预览job, approved=true, 自动编导时省略shots，手动则传原分镜, music_path=可选配乐) 完成唯一正式成片与 1.1.3 多图层工程导出。'
             ),
         }
         payload['review206']=[dict(shot=c['shot'],risks=c['decision20']['risks']) for c in prev.get('compiled_shots',[]) if (c.get('decision20') or {}).get('needs_review')]
+        suspect=book.read(studio_dir/'index.json').get('orientation223',[])
+        for row in prev.get('compiled_shots',[]):
+            if row['take'] in suspect:
+                payload['review206'].append(dict(shot=row['shot'],risks=['旋转标记与同批素材相反，核对正立方向，倒置不得交付']))
+            if (row.get('layout19') or {}).get('steady223'):
+                row['layout19']['steady223'].pop('shifts',None)
         for finding in prev.get('aesthetic_audit',{}).get('visual218',{}).get('pending',[]):
             payload['review206'].append(dict(shot=finding['shot'],risks=[f"视觉复核 {finding['code']} 第{finding['output_frame']}帧"]))
         if payload['review206']:
@@ -362,7 +375,7 @@ def _process(env,params,root,progress,obs_root,sess,studio_dir):
             payload['next']+=' 请查看第二张图，Before 和 After 为相同帧返修前后，Review 为待核对画面。'
         return payload,images
 
-    # m18_perform: Single final master render + 1.1.2 Visual Hyperframes project
+    # m18_perform: Single final master render + 1.1.3 Visual Hyperframes project
     progress(1, 3, '正式合成 1080x1920 多图层成片与独立分层工程')
     teach_bridge.run(
         studio_dir,
@@ -407,7 +420,7 @@ def _process(env,params,root,progress,obs_root,sess,studio_dir):
         'aesthetic_audit': rep.get('aesthetic_audit'),
         'techniques_saved': pub.get('techniques_saved', False),
         'worker_seconds': round(time.monotonic() - t0, 3),
-        'next': '唯一正式成片与 1.1.2 多图层独立可编辑工程已就绪。可用 frame_flash(action="editor", job=本job, show=true) 继续在可视化编辑器调整任意图层。',
+        'next': '唯一正式成片与 1.1.3 多图层独立可编辑工程已就绪。可用 frame_flash(action="editor", job=本job, show=true) 继续在可视化编辑器调整任意图层。',
     }
     warnings=rep.get('aesthetic_audit',{}).get('visual218',{}).get('encoded',{}).get('warnings',[])
     if warnings:payload['next']='成片视觉复审有待确认项，请先核对 visual218.encoded.warnings。'+payload['next']

@@ -54,6 +54,19 @@ def role(take,x):
 
 def silent_plan(data,budget):
     from story19 import transfer
+    chain=data.get('relay223',[])
+    links=[]
+    for item in chain:
+        k=item['take']
+        b=next(b for b in data['takes'][k]['visual206']['beats'] if b['id']==item['id'])
+        if sum(q['visual_span']['end']-q['visual_span']['start'] for q in links)+b['end']-b['start']>budget*30:break
+        links.append(dict(take=k,first=-1,last=-1,captions=[],focus='compose',intent='hold',
+            arc='observation',cue='none',visual_span=dict(id=b['id'],start=b['start'],end=b['end']),
+            demo=None,reason=None,seen='切点画面有共同局部纹理',why='保留同位置视觉细节，环境变化仅作并列，不宣称同一物体或先后因果'))
+    if len(links)>=2 and data.get('reference223',{}).get('intent')=='anchor_cut':
+        return dict(version='22.3',strategy='matched_detail',shots=links,eligible=len(chain),
+          estimated_s=round(sum(q['visual_span']['end']-q['visual_span']['start'] for q in links)/30,3),
+          target_s=budget,privacy_review_required=True)
     proposals=[]
     for k,t in data['takes'].items():
         if t.get('lines') or t.get('audio206',{}).get('state') not in ('no_track','digital_silence','no_speech_detected'):continue
@@ -77,7 +90,9 @@ def silent_plan(data,budget):
     shots=[]
     for start,end,b in sorted(picked):
         settle=b['settled'] and end>=b['end']
-        ref=transfer(data,'payoff' if settle else 'flow')
+        ref=(dict(demo=None,reason=None,seen='无教学示范对应，仅使用可核实的实拍变化') if data.get('reference223') and
+             not any(not c.get('pedagogical_only') and c.get('replay_of') is None for c in data.get('measured',[]))
+             else transfer(data,'payoff' if settle else 'flow'))
         ref['why']='保留变化前的环境、实际变化及'+('停稳画面' if settle else '后续动态')+'，不推断操作成败'
         shots.append(dict(take=k,first=-1,last=-1,captions=[],focus='compose',intent='hold' if settle else 'overview',
             arc='observation',cue='none',visual_span=dict(id=b['id'],start=start,end=end),**ref))
@@ -86,18 +101,24 @@ def silent_plan(data,budget):
 
 def silent_events(data,shots):
     events=[];last=-1
+    multi=len({s['take'] for s in shots})>1
+    if multi and (data.get('reference223',{}).get('intent')!='anchor_cut' or
+        [dict(take=s['take'],id=s['visual_span']['id']) for s in shots]!=data.get('relay223',[])[:len(shots)]):
+        raise ValueError('跨素材切点没有共同视觉细节证据')
     for shot in shots:
         k=shot['take'];t=data['takes'][k];v=shot['visual_span']
         b=next((x for x in t['visual206']['beats'] if x['id']==v['id']),None)
         a,z=v['start'],v['end']
-        if (t['lines'] or not b or k!=shots[0]['take'] or type(a)!=int or type(z)!=int or
+        if (t['lines'] or not b or type(a)!=int or type(z)!=int or
+            t.get('audio206',{}).get('state') not in ('no_track','digital_silence','no_speech_detected') or
+            (multi and (a!=b['start'] or z!=b['end'])) or
             not last<=a or not 0<=b['start']<=a<=b['peak']<z<=b['end']<=int(t['duration']*30)
             or z-a<30 or shot.get('captions') or shot.get('cue')!='none' or shot.get('focus')!='compose'
             or any(shot.get(q) for q in ('actions','layers','layers_json','picture_take','proof19','motion20'))):
             raise ValueError('无对白分镜来源、时间或图层已改变')
-        last=z
+        last=-1 if multi else z
         e={key:shot[key] for key in ('take','visual_span','focus','intent','arc','first','last','captions','demo','reason','seen','why','cue')}
-        e.update(start=a,end=z,lines=[],layers=[],layers_json='[]',auto_direct=False,beat206=b)
+        e.update(start=a,end=z,lines=[],layers=[],layers_json='[]',auto_direct=False,beat206=b,relay223=multi)
         events.append(e)
     return events
 

@@ -5,6 +5,7 @@ import cv2 as cv
 import numpy as np
 import performance214 as obs
 import sequence215 as story
+import interaction22
 
 def clean_path(v):
     # Remove thin bright connections to clothing before testing available negative space.
@@ -69,17 +70,18 @@ def compose_plan(events,index):
             anchor=next((a for a in parts if a is not None),None)
         if anchor is None or not 0<=anchor<n:last=None;continue
         choices=[]
-        for kind in (('shape','tool','hand') if role=='show' else ('tool','hand')):
-            group=obs.select(rows,kind,anchor,n,meta['observed'].get('grip',0)>0)
+        for kind in (('shape','hand') if role=='show' else ('tool','hand')):
+            group=interaction22.pick(rows,kind,anchor,n,meta['observed'].get('grip',0)>0,e['layout19'].get('source_text22'),show=role=='show')
             if not group:continue
-            if kind=='hand' and not any(r.get('hands') for r in rows if abs(30*r['t']-anchor)<10):continue
+            if kind=='hand' and not any(r.get('hands') for r in rows if abs(30*r['t']-anchor)<18):continue
             lo,apex,hi=phase(rows,group,anchor,n)
             if e['at']+lo-last_end<9 and e['layout19'].get('presentation')!='auto':continue
             if kind=='shape':
                 # Exclude shadows and stationary clothing. Only copy moving image pixels.
-                if max(obs.dist(q,group[0][1]) for _,q,_ in group)<4:continue
+                if max(obs.dist(q,group[0][1]) for _,q,_ in group)<4 and not all(v['grip'] for _,_,v in group):continue
                 if any(v['cy']>394 or v['area']>34800 for _,_,v in group):continue
-            elif any(p[1]>334 or p[1]<34 for _,p,_ in group):continue
+                if any(not clean_path(v) for _,_,v in group):continue
+            elif any(p[1]>357 or p[1]<34 for _,p,_ in group):continue
             if last and kind==last['kind'] and e['at']+lo-last_end<32 and e['layout19'].get('presentation')!='auto':continue
             score=(6 if kind=='shape' else 3 if kind=='tool' else 0)+min(1,(hi-lo)/30)-abs(apex-anchor)/32
             choices.append((score,kind,group,lo,apex,hi))
@@ -88,7 +90,7 @@ def compose_plan(events,index):
         # A visual link is not a claim that two similar-looking objects are identical.
         carry=bool(last and last['kind']=='shape' and kind in ('tool','hand') and e['at']+lo-last_end<58 and e['take']==events[j-1]['take']
                    and e['first']==events[j-1]['last']+1)
-        if carry and (abs(e['start']-events[j-1]['end'])>5 or
+        if carry and (e['layout19'].get('source_text22') or any(r.get('cut22') for r in rows) or abs(e['start']-events[j-1]['end'])>5 or
                       events[j-1]['at']+events[j-1]['end']-events[j-1]['start']!=e['at'] or
                       meta.get('predecessor')!=j-1):carry=False
         color=last['ink'] if carry else e.get('_tint207','#FFE7AC')
@@ -108,6 +110,10 @@ def compose_plan(events,index):
             if abs(dx)>20:p['entry_side']=1 if dx>0 else -1
         import impact216
         impact216.plan(e,p,last)
+        if e['layout19'].get('source_text22'):
+            p['protect_text22']=e['layout19']['source_text22']
+        p['interaction22']=dict(mode='contour' if kind=='shape' else 'contact',samples=len(group),
+                                travel=round(max(obs.dist(q,group[0][1]) for _,q,_ in group),2),weight=1.)
         # Single attention owner. Explicit edits and privacy were vetoed above.
         e['layers']=[];e['layers_json']='[]'
         e['stack212']=p
@@ -117,7 +123,7 @@ def compose_plan(events,index):
         for c in m['captions']:
             for key in ('headline_only','runs207','emphasis207','accent207','serif11'):c.pop(key,None)
         e['_tint207']=color
-        if kind=='shape':
+        if kind=='shape' and not m.get('source_text22'):
             # Keep all pages on the side away from the lifted subject.
             edge=min(pt[0] for _,_,poly in path for pt in poly)*4
             right=max(pt[0] for _,_,poly in path for pt in poly)*4
@@ -140,6 +146,8 @@ def validate(e):
     p=e['stack212']
     import ensemble212
     f=[q[0] for q in p['path']]
+    if any(r.get('cut22') and f[0]<round(r['t']*30)<=f[-1] for r in e.get('_tracking_rows',[])):
+        return ['轨迹跨越原始切点']
     if (ensemble212._gated(e) or e['layers'] or p['start']!=f[0] or p['end']!=f[-1]+1
         or not f[0]<=p['anchor']<=f[-1] or any(not 0<b-a<=4 for a,b in zip(f,f[1:]))
         or p['box']!=bound(p['path'],p['kind'])):return ['手持轨迹、遮挡或时钟不连续']
@@ -188,6 +196,11 @@ def drawing(im,e,i,mark,sink):
             if y+h>=1920:edge[-20:]=0
         if spec:
             impact216.paint(plate,alpha,edge,color,spec,phase,strength)
+            if p.get('interaction22',{}).get('weight',1)>1:
+                thick=cv.subtract(cv.dilate(alpha,cv.getStructuringElement(cv.MORPH_ELLIPSE,(21,21))),alpha)
+                band=(thick>56)&(edge<=56)
+                plate[band,:3]=color
+                plate[band,3]=round(224*strength)
         else:
             plate[edge>56,:3]=color
             plate[:,:,3]=np.uint8(np.maximum(alpha,edge)*strength)
@@ -209,16 +222,17 @@ def drawing(im,e,i,mark,sink):
         pos=centre(i)
         for j in range(max(a+1,i-8),i+1):
             cv.line(line,centre(j-1),centre(j),255-(i-j)*24,4,cv.LINE_AA)
-        size=9+round(8*math.exp(-((i-peak)/5)**2))
-        cv.ellipse(line,pos,(size,size),0,0,360,255,3,cv.LINE_AA)
-        for k in range(3):
-            dist=21+int(10*phase)
-            v=np.array([side*math.cos(k*.52),-math.sin(k*.52)])
-            cv.line(line,tuple(pos+np.int32(dist*v)),tuple(pos+np.int32((dist+11)*v)),245,3,cv.LINE_AA)
+        boost=p.get('interaction22',{}).get('weight',1)
+        interaction22.draw_contact(line,pos,side,phase,boost)
+        if boost>1:line=cv.dilate(line,np.ones((4,4),np.uint8))
         border=cv.GaussianBlur(cv.dilate(line,np.ones((5,5),np.uint8)),(7,7),1.6)
         plate[:,:,:3]=np.where((line>34)[:,:,None],np.uint8(color),np.uint8([28,22,19]))
-        plate[:,:,3]=np.uint8(np.maximum(line,border*.50)*strength)
+        plate[:,:,3]=np.uint8(np.maximum(line,border*(.78 if boost>1 else .55))*strength)
         if line.any():mark('gesture_ink')
+    if p.get('protect_text22'):
+        text=p['protect_text22']
+        clearance=np.abs(np.arange(h)+y-text['y'])-text['h']/2
+        plate[:,:,3]=np.uint8(plate[:,:,3]*np.clip((clearance[:,None]-3)/16,0,1))
     if sink:
         sink(im,None)
         e['_accent212']=plate

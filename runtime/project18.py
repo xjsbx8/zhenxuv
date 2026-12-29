@@ -1,4 +1,4 @@
-"""M18.1 True Multi-Layer Editable 1.1.2 Visual Project Exporter (Hyperframes / Kanvis Schema v1).
+"""M18.1 True Multi-Layer Editable 1.1.3 Visual Project Exporter (Hyperframes / Kanvis Schema v1).
 
 Generates genuine Z-ordered editable layers per shot instead of flattening everything into actor-N.mp4:
 - L01: Environment Background video track (`sXX-bg.mp4`, with editable blur/brightness effects)

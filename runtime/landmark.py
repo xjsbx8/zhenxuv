@@ -20,16 +20,19 @@ labels=[
 ('a hand holding a phone','手机','skip'),('a dark blank wall','空镜','skip')]
 def unit(x):return x/np.maximum(np.linalg.norm(x,axis=-1,keepdims=True),1e-7)
 class Vision:
- def __init__(self):
+ def __init__(self,vocabulary=None):
   import onnxruntime as ort
   from tokenizers import Tokenizer
   root=os.environ.get('ZHENXUV_UFORM')
-  d=Path(root) if root else next((Path.home()/'.cache/huggingface/hub').glob('models--unum-cloud--uform3-image-text-multilingual-base/snapshots/*'))
+  search=[Path(root)] if root else (Path.home()/'.cache/huggingface/hub').glob('models--unum-cloud--uform3-image-text-multilingual-base/snapshots/*')
+  required=('image_encoder.onnx','text_encoder.onnx','config.json','tokenizer.json')
+  d=next((d for d in search if all((d/f).is_file() for f in required)),None)
+  if d is None:raise ValueError('缺少 UForm3 模型，请将 ZHENXUV_UFORM 指向包含图文编码器的完整模型目录')
   op=ort.SessionOptions();op.intra_op_num_threads=3
   self.im=ort.InferenceSession(str(d/'image_encoder.onnx'),op,providers=['CPUExecutionProvider'])
   txt=ort.InferenceSession(str(d/'text_encoder.onnx'),op,providers=['CPUExecutionProvider'])
   tok=Tokenizer.from_file(str(d/'tokenizer.json'));tok.enable_padding(length=50,pad_id=1);tok.enable_truncation(max_length=50)
-  z=tok.encode_batch([s[0] for s in labels])
+  z=tok.encode_batch([s[0] for s in (vocabulary or labels)])
   self.q=unit(txt.run(['embeddings'],dict(input_ids=np.array([r.ids for r in z],'i'),attention_mask=np.array([r.attention_mask for r in z],'i')))[0])
   info=json.loads((d/'config.json').read_text())['image_encoder']
   self.mean=np.array(info['normalization_means'],'f');self.std=np.array(info['normalization_deviations'],'f')

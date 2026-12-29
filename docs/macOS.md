@@ -1,4 +1,4 @@
-# 帧序 1.1.2 双平台安装与验收
+# 帧序 1.1.3 双平台安装与验收
 
 本包包含 Windows x64 和 macOS Apple Silicon 组件。Mac 版已在 Windows 上核对 Mach-O 架构、动态库导出及模拟 Darwin 分支的 MCP 参数，尚未在 Mac 上执行。Intel Mac 没有预编译件，源码编译路径未经实机验证。
 
@@ -14,7 +14,7 @@ zsh Run.sh verify
 zsh Run.sh config
 ```
 
-3. 在豆包工作导入生成的 zhenxuv.flash.mcp.json 或 zhenxuv.mcp.json，二选一。Codex 可运行 zsh Run.sh connect 后重启宿主。移动目录后重新生成配置。不要复用从另一台电脑拷来的绝对路径。
+3. 豆包工作请运行 `zsh Run.sh doubao`，按[豆包工作接入](../README.md#豆包工作接入)更新同名连接器并验证。Codex 可运行 `zsh Run.sh connect` 后重启宿主。移动目录后重新生成配置。
 4. 语音转写还需本地模型。自主编导需上传 Skill。默认不启用网页预览、录屏或去重。
 
 ## 一致性与差异
@@ -26,6 +26,6 @@ zsh Run.sh config
 
 ## 对照测试
 
-Windows 在安装 AI 依赖后运行 .ai\Scripts\python.exe -B verify_platform.py。Mac 使用上述 verify 命令。测试只使用合成信号和临时文件。两端核对三个工具集数量及 schema 摘要、中文绘字、OCR 数字 106、48,000 个立体声采样帧、30 帧视频、音画时长、BT.709 标记与 PyAV 解码。测试不包含真实语音转写、屏幕权限、真实 HDR 输入或剪映客户端。
+Windows 在安装 AI 依赖后运行 .ai\Scripts\python.exe -B verify_platform.py。Mac 使用上述 verify 命令。测试只使用合成信号和临时文件。两端核对四个工具集数量及 schema 摘要、中文绘字、OCR 数字 106、48,000 个立体声采样帧、30 帧视频、音画时长、BT.709 标记与 PyAV 解码。测试不包含真实语音转写、屏幕权限、真实 HDR 输入或剪映客户端。
 
 实片验收时先在两台机器使用同一组原片、字体、转写与镜头方案，逐镜检查字幕、操作落点、打码范围、转场和口型。另用相同文案改一处字幕并删一句，比较返修前后的时长和音画同步。单独记录宿主自行决策产生的差异。

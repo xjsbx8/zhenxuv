@@ -3,7 +3,7 @@ import copy
 import cv2 as cv
 import numpy as np
 
-LABELS={'jump':'运镜变化过急','pulse':'短促闪动或反复跳变','chroma':'高饱和装饰大面积抢占画面',
+LABELS={'faint22':'缩至手机预览后动作提示过弱','jump':'运镜变化过急','pulse':'短促闪动或反复跳变','chroma':'高饱和装饰大面积抢占画面',
         'crowd':'多个分散区域同时强调','collision':'装饰与字幕争抢同一区域',
         'rush':'相邻强调过密','break':'连续原景在剪口被效果打断'}
 
@@ -103,6 +103,14 @@ def scan(e,frames):
         if b is not None and extra>8 and mae(b['art'],r['art'])-mae(b['source'],r['source'])>8:
             if mae(a['art'],b['art'])<6 and abs(r['energy']-(a['energy']+b['energy'])/2)>6:
                 add('pulse',i,extra)
+    if s.get('interaction22') and s['end']-s['start']>=11 and len(frames)>3:
+        # Count changed pixels near the actual peak at 144 px display width.
+        central=[(r['area']*144*256,t) for t,r in frames.items()
+                 if s['start']+3<=t<s['end']-3]
+        if central:
+            size,t=max(central)
+            needed=48 if s.get('kind')=='shape' else 23
+            if size<needed:add('faint22',t,needed-size)
     if active and s.get('mode')=='native':
         for l in s.get('layers',[]):
             if l['op'] in ('type','ring','zoom','focus','depth','camera207') and l['end']-l['start']<7:
@@ -134,7 +142,9 @@ def change(e,action):
     import rhythm217,ensemble212
     if not optional(e):raise ValueError('禁止返修锁定画面')
     s=e.get('stack212') or {}
-    if action=='tint':
+    if action=='clarify22' and s.get('interaction22'):
+        s['interaction22']['weight']=1.38
+    elif action=='tint':
         import json
         for layer in e['layers']:
             if layer['op'] not in ('type','ring'):continue
@@ -172,6 +182,8 @@ def options(events,i,issues):
     e=events[i]
     if not optional(e):return []
     out=[]
+    if issues=={'faint22'} and (e.get('stack212') or {}).get('interaction22'):
+        return ['clarify22']
     if camera(e) and 'jump' in issues:out.append('smooth')
     if 'chroma' in issues and any(l['op'] in ('type','ring') and l.get('color') for l in e['layers']):out.append('tint')
     if ((e.get('stack212') or {}).get('impact216') or {}).get('style')=='settle':out.append('trace')
@@ -180,7 +192,7 @@ def options(events,i,issues):
 
 def replay(events,actions):
     for i,action in actions:
-        if not 0<=i<len(events) or action not in options(events,i,{'jump','chroma'}):
+        if not 0<=i<len(events) or action not in options(events,i,{'faint22'} if action=='clarify22' else {'jump','chroma'}):
             raise ValueError('返修镜头关系变化，请重新预审')
         change(events[i],action)
 

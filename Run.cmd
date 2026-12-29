@@ -21,6 +21,7 @@ if defined PY goto run
 echo Install Python 3.11 or 3.12, then retry.
 exit /b 1
 :run
+if /i "%~1"=="doubao" goto doubao
 if /i "%~1"=="batch-projects" goto batch-projects
 if /i "%~1"=="batch-proofs" goto batch-proofs
 if /i "%~1"=="batch-scan" goto batch-scan
@@ -33,6 +34,9 @@ if /i "%~1"=="sdk" goto sdk
 if /i "%~1"=="ai" goto ai
 if /i "%~1"=="flash-report" goto flash-report
 %PY% -B setup_live.py %1
+exit /b %errorlevel%
+:doubao
+%PY% -B -u setup_doubao.py
 exit /b %errorlevel%
 :flash-report
 %PY% -B flash_report.py

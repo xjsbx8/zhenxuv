@@ -8,7 +8,8 @@ GUIDE = ('M21.8 新剪辑从 frame_flow(action="create",speakers=[...],screens=�
          '返回 running 仅 create 加 job 等待。核对后 create 加 job、phase 和原附件续接。'
          'm18_indexed 用 m18_preview，按需用 brief.choices21 的 actions 数组在原句上组合兼容动作，录屏可用 brief.screens212 复核，核图通过才 m18_perform 加 approved=true。'
          '预审优先看 visual218 的对照图及 pending，正式合成后核对 encoded.warnings。'
-         '其他原生功能用 tool 和 args_json。不得用临时剪辑脚本替代，缺能力明确报告。')
+         '无对白默认稳构图。只在同位置细节得到验证后迁移换景。交付前用 frame_flow(action="audit",job=正式任务) 核对 '
+         'delivery223 文件、实测变化帧和复审。外部脚本结果不得标记为原生渲染。其他原生功能用 tool 和 args_json。不得用临时剪辑脚本替代，缺能力明确报告。')
 BLOCKED = {'frame_flow','frame_batch','frame_monitor','frame_playback','frame_tools'}
 STILLS = {'.jpg','.jpeg','.png'}
 VIDEO = {'.mp4','.mov','.mkv','.webm','.m4v','.avi'}
@@ -139,8 +140,46 @@ def record(data,params,root):
         row['scope']='本次使用旧快剪，未经过多层预审。需多层创作时从 frame_flow create 导入原片。'
     trace=data.pop('trace21',[])
     row['trace_available']=bool(trace)
+    if op=='m18_perform':
+        row['delivery223']=delivery(data,trace,root)
+        data['delivery223']=row['delivery223']
+        data['next']='交付前调用 frame_flow audit 核对本次 job 和复审结论。'+data.get('next','')
+    elif op=='m18_preview':
+        row['delivery223']=dict(state='preview_only',native_final=False)
     data['workflow21']=row
     book.store(root/'workflow21.json',dict(row,shots=trace))
+
+def delivery(data,trace,root):
+    import render_book as book
+    usage=data.get('usage21',{})
+    encoded=data.get('aesthetic_audit',{}).get('visual218',{}).get('encoded',{})
+    file=root/'口播精剪.mp4'
+    n=data.get('frames',0)
+    if (data.get('status')!='review' or usage.get('scope')!='final_frames' or not n or
+        len(trace)!=usage.get('shots') or not trace or not book.valid(file)
+        or str(file)!=data.get('file') or encoded.get('frames')!=n or not encoded.get('passed')
+        or not data.get('aesthetic_audit',{}).get('passed')):
+        raise ValueError('原生交付记录不完整，需核对正式任务与编码复审')
+    changed=0
+    for row in trace:
+        stats=row.get('frames223',{})
+        if (not stats or stats['processed']!=row['duration_frames'] or
+            not 0<=stats['changed']<=stats['processed'] or
+            any(not 0<=v<=stats['changed'] for v in stats['by_op'].values())):
+            raise ValueError('逐镜渲染计数不完整')
+        changed+=stats['changed']
+    if (sum(r['duration_frames'] for r in trace)!=n or
+        usage.get('pixel_samples')!=dict(checked=n,changed=changed)):
+        raise ValueError('逐帧合成计数与编码帧数不一致')
+    warnings=len(encoded.get('warnings',[]))
+    return dict(native_final=True,state='review_warnings' if warnings else 'checked',
+        frames=n,changed_before_captions=changed,encoded_checked=n,warnings=warnings,
+        compared_to_source=encoded.get('compared',0),
+        layout_notes=sum(s.get('layout_warnings',0) for s in trace),
+        match_cuts=sum(bool(s.get('steady223',{}).get('match')) for s in trace),
+        stabilized_shots=sum(s.get('steady223',{}).get('mode')=='steady' for s in trace),
+        sha256=book.read(file.with_name(file.name+'.receipt'))['sha'],
+        note='字幕前变化帧去重统计。by_op 表示同帧执行，多个操作不可相加。静止保留原景也可通过。')
 
 def usage(events,scope):
     import ensemble212
@@ -160,6 +199,10 @@ def usage(events,scope):
 def capabilities(e):
     from catalog21 import ACTION_CATALOG
     return dict(version='M21.8',actions=ACTION_CATALOG,
+                relay224=dict(tool='frame_variants',action='autotravel',mode='reference + fast_paths',
+                    requires=['active_skill','approved'],format='16:9 SDR',audio_effects=False),
+                motion223=dict(default='hold',silent='bounded_stabilization',
+                    reference='verified_detail_relay',audit='frame_flow audit with final job'),
                 visual218=dict(preview='same_frame_trials',repairs=['smooth','tint','trace','rest'],encoded='verify_only'),
                 rhythm217=dict(scope='auto_composition',choices=['accent','trace','rest','keep']),
                 performance216=dict(automatic=['settle','trace','relay','spoken_reversal'],audio_effects=False),
@@ -190,7 +233,9 @@ def trace(events,data):
         layout=e.get('layout19') or {}
         fx=layout.get('interaction208') or {}
         acting=layout.get('acting209') or {}
-        result.append(dict(shot=i+1,rhythm217=e.get('rhythm217'),candidates=sorted(candidates),
+        result.append(dict(shot=i+1,duration_frames=e['end']-e['start'],frames223=e.get('_frames223',{}),
+            steady223={k:v for k,v in (layout.get('steady223') or {}).items() if k!='shifts'},
+            rhythm217=e.get('rhythm217'),candidates=sorted(candidates),
             requested=[a for a in (e.get('actions') or []) if isinstance(a,str) and a in ACTION_CATALOG],
             compiled=sorted({l['op'] for l in e.get('layers',[])}),
             tracked_gesture=bool(fx.get('track')),caption_emphasis=fx.get('mode')=='口播重音',
@@ -212,6 +257,10 @@ def audit(e,job):
     row=book.read(path)
     if {k:v for k,v in row.items() if k!='shots'}!=final.get('workflow21'):
         raise ValueError('调用记录与任务结果不一致')
+    if row.get('delivery223',{}).get('native_final'):
+        if delivery(final,row['shots'],root)!=row['delivery223']:raise ValueError('成片或渲染记录已变化')
+    elif 'delivery223' not in row:
+        row['delivery223']=dict(state='no_native_final_receipt',native_final=False)
     return dict(job=job,**row)
 
 def _compatible(actions):
