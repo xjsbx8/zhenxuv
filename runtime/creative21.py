@@ -3,7 +3,9 @@ import json
 import math
 from pathlib import Path
 
-GUIDE = ('M21.8 新剪辑从 frame_flow(action="create",speakers=[...],screens=可选,reference=可选,'
+VLOG_GUIDE = ('无口播情绪 Vlog 优先 frame_flow(action="vlog",phase="observe",speakers=仅用户本次明确指定文件,user_request=原选题,skill_path=本次上传编导附件)。'
+              '默认 discover 按前后可见事实跨品类发现切入点，再 ideas，respond 采纳本次个人补充或跳过，随后 compose。真实观众反馈用 feedback 核对，明确授权才 learn。禁止自行搜索素材、读旧项目或代用户同意。素材不足优先缩短，补充须先 phase=ask 传 job 和 args_json 的 directory、need，向用户原样提问，本次明确同意后才 expand。running 用 action=vlog phase=status 传原 job。')
+GUIDE = VLOG_GUIDE + ('M21.8 新剪辑从 frame_flow(action="create",speakers=[...],screens=可选,reference=可选,'
          'skill_path=本次附件或电商 user_request) 开始。只看选择用 route。实拍与录屏、图片可混投，自动匹配操作并多层预审。'
          '返回 running 仅 create 加 job 等待。核对后 create 加 job、phase 和原附件续接。'
          'm18_indexed 用 m18_preview，按需用 brief.choices21 的 actions 数组在原句上组合兼容动作，录屏可用 brief.screens212 复核，核图通过才 m18_perform 加 approved=true。'
@@ -199,6 +201,10 @@ def usage(events,scope):
 def capabilities(e):
     from catalog21 import ACTION_CATALOG
     return dict(version='M21.8',actions=ACTION_CATALOG,
+                vlog23=dict(action='vlog',story=['pressure','visible_detail','echo','gesture','end_clear_frames'],phases=['observe','status','discover','feedback','learn','forget','insights','ideas','respond','compose','render','ask','expand','cancel'],
+                    scope='explicit_files_only',format='SDR 9:16 / study_only 支持其他比例',sfx=False,
+                      audience='feedback 传已完成 job，args_json 为 source=survey 与 counts(related/unrelated/confused/other) 或 source=comments 与 comments(去标识数组)，可附 metrics(starts/held3/completed)。只使用用户本次真实数据，禁止模拟。insights 看匿名汇总；forget 传 job 和用户原话「忘记本条观众反馈」。',
+                    extra='ask 的 args_json 仅传 directory 和 need。收到原样询问的明确用户同意前禁止 expand。'),
                 relay224=dict(tool='frame_variants',action='autotravel',mode='reference + fast_paths',
                     requires=['active_skill','approved'],format='16:9 SDR',audio_effects=False),
                 motion223=dict(default='hold',silent='bounded_stabilization',

@@ -9,7 +9,7 @@ def install(e):
     e.tool('dedup','默认关闭。仅本轮用户明确要求视频去重才传 enabled=true 和原话 user_request。source 绝对路径，image 指定图片默认叠加 1%，sample=true 低运动随机抽帧补帧。pip 为归一化矩形及起止秒。仅导出副本。',
            dict(source=e.S,image=e.S,enabled=e.B,user_request=e.S,opacity=e.N,sample=e.B,seed=e.I,pip=box),['enabled','user_request','source'])
     e.tool('flow',creative21.GUIDE+' capabilities 查原生动作与条件，audit 加正式 job 核对成片哈希、逐镜变化帧和复审。catalog 查看分组或传 tool 查参数。plan 预检，run 连续单帧取证与只读查询并行，写操作按序执行 steps（args_json 是参数对象的 JSON 字符串），status 用 job 查进度。看图/阻断即停。去重仅用户本次明确要求时作为末步，source 可用 @render 取紧邻的 frame_render 结果。',
-           dict(action=e.enum('catalog','plan','run','status','route','create','capabilities','audit'),tool=e.S,job=e.S,phase=e.S,args_json=e.S,speakers=e.array_of(e.S),screens=e.array_of(e.S),skill_path=e.S,reference=e.S,scene=e.enum('auto','off','ecommerce'),user_request=e.S,approved=e.B,wait_seconds=e.I,steps=e.array_of(e.obj(dict(tool=e.S,args_json=e.S),['tool']))),['action'])
+           dict(action=e.enum('catalog','plan','run','status','route','create','capabilities','audit','vlog'),tool=e.S,job=e.S,phase=e.S,args_json=e.S,speakers=e.array_of(e.S),screens=e.array_of(e.S),skill_path=e.S,reference=e.S,scene=e.enum('auto','off','ecommerce','vlog'),user_request=e.S,approved=e.B,wait_seconds=e.I,steps=e.array_of(e.obj(dict(tool=e.S,args_json=e.S),['tool']))),['action'])
 
 def check(e,steps):
     if not 1<=len(steps)<=12:raise ValueError('一次 1–12 步')
@@ -51,6 +51,15 @@ def session(e):
 
 def command(e,a):
     op=a['action']
+    if a.get('scene')=='vlog':
+        if op=='route':
+            return dict(executed=False,workflow21=dict(version='M23',tool='frame_flow',action='vlog',
+                phase=a.get('phase','observe'),skill='attachment',scope='explicit_files_only',sfx=False))
+        if op not in ('create','vlog'):raise ValueError('本模式请用 action=vlog')
+        a=dict(a);a.pop('scene');a['action']=op='vlog'
+    if op=='vlog':
+        import vlog23
+        return vlog23.command(e,a)
     if op in ('route','create'):return creative21.dispatch(e,a)
     if set(a)-{'action','tool','job','steps'}:raise ValueError('请使用 route 或 create 传递单项任务')
     if op=='capabilities':return creative21.capabilities(e)
