@@ -9,7 +9,13 @@ class Reject(ValueError):
     """Keep the original shot when evidence is insufficient."""
 
 
-def people(frames):
+class Reconsider(Reject):
+    """Recoverable uncertainty only. Safety, identity loss and user locks stay final."""
+
+
+from functools import lru_cache
+@lru_cache(maxsize=1)
+def _session():
     import onnxruntime as ort
     path = Path(__file__).resolve().parents[1] / 'models/rvm_mobilenetv3_fp32.onnx'
     if not path.is_file():
@@ -20,6 +26,10 @@ def people(frames):
         net = ort.InferenceSession(str(path), options, providers=['CPUExecutionProvider'])
     except Exception as exc:
         raise Reject('本地人物模型初始化失败') from exc
+    return net
+
+def people(frames):
+    net=_session()
     state = [np.zeros((1, c, 1, 1), np.float32) for c in (16, 20, 40, 64)]
     masks = []
     for im in frames:

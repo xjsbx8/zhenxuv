@@ -22,9 +22,11 @@ def validate(job):
 
 def read(src,s,proxy=False):
     w,h=(270,480) if proxy else (W,H)
+    import intake254
+    crop=intake254.filter_for(s.get('crop'))
     rate=30/s['speed']
     cmd=['ffmpeg','-v','error','-nostdin','-ss',str(s['start']),'-threads','4','-protocol_whitelist','file','-format_whitelist','mov','-i',src,'-map','0:v:0','-an',
-        '-filter_threads','3','-vf',f'fps={rate},scale={w}:{h}:flags=lanczos','-pix_fmt','bgr24','-frames:v',str(s['n']),'-f','rawvideo','-']
+        '-filter_threads','3','-vf',f'fps={rate},{crop}scale={w}:{h}:flags=lanczos','-pix_fmt','bgr24','-frames:v',str(s['n']),'-f','rawvideo','-']
     with sp.Popen(cmd,stdout=sp.PIPE) as p:
         for i in range(s['n']):
             b=p.stdout.read(w*h*3)
@@ -46,12 +48,16 @@ def label(cap):
     shadow=np.array(a.filter(ImageFilter.GaussianBlur(5)))
     return start,end,round(H*cy-height/2),np.asarray(a),np.roll(shadow,3,axis=0)
 
-def stamp(im,labels,i,accents=None):
+def stamp(im,labels,i,accents=None,styles=None):
     for a,b,y,alpha,shadow in labels:
         if not a<=i<b:continue
         t=min(1,(i-a+1)/7,(b-i)/7)
         roi=im[y:y+len(alpha)]
         k=cv.cvtColor(np.uint8(alpha*t),cv.COLOR_GRAY2BGR)
+        if styles and str(a) in styles:
+            import design25
+            design25.draw(roi,k,styles[str(a)],alpha,shadow,t,(accents or {}).get(a),i)
+            continue
         mask=cv.cvtColor(np.uint8(255-np.minimum(255.,alpha*t+shadow*t*1.45)),cv.COLOR_GRAY2BGR)
         cv.multiply(roi,mask,dst=roi,scale=1/255)
         cv.add(roi,cv.multiply(k,(.90,.96,1,1)),dst=roi)
@@ -64,7 +70,7 @@ def tone(im):
     return cv.LUT(im,LUT)
 LUT=np.uint8(np.stack([np.interp(np.arange(256),[0,20,62,130,204,255],p) for p in
     ([12,26,59,115,184,244],[9,20,56,125,197,249],[7,17,54,129,207,254])],axis=1)).reshape(256,1,3)
-def run(job,out,preview=False):
+def run(job,out,preview=False,proxy_read=None):
     start=time.perf_counter()
     cv.setNumThreads(3)
     names=validate(job);labels=list(map(label,job['captions']))
@@ -73,19 +79,30 @@ def run(job,out,preview=False):
     gallery=paint.collect(job)
     accents=paint.accent_table(job,ROOT/'fonts/NotoSerifSC-VF.ttf')
     def finish(im,i):
-        return stamp(tone(im),labels,i,accents)
+        return stamp(tone(im),labels,i,accents,job.get('design25'))
 
     takes={v['take'] for v in job['shots']}
     takes.update(layer['take'] for v in job['shots'] for layer in v.get('motion',{}).get('layers',[]))
     for k in takes:
         meta=mc.probe(Path(names[k]))
-        if abs(meta['w']/meta['h']-9/16)>.004 or mc.determine(meta['stream'])['route']!='passthrough':raise ValueError('本模式仅支持已确认 SDR 竖拍')
+        import intake254
+        expected=intake254.framing(meta['w'],meta['h'])
+        layers=[z for shot in job['shots'] for z in shot.get('motion',{}).get('layers',[])]
+        if any(s.get('crop')!=expected for s in job['shots']+layers if s['take']==k):
+            raise ValueError('取景与原片尺寸不一致，请重做观察')
+        if mc.determine(meta['stream'])['route']!='passthrough':raise ValueError('本模式仅支持已确认 SDR 素材')
     if preview:
         sheets=[]; checks=[]; visuals=[]
         for s in job['shots']:
-            samples=list(read(names[s['take']],s,True))
+            samples=[f.copy() for f in (proxy_read or read)(names[s['take']],s,True)]
             paint.apply(samples,s,out,gallery)
-            dynamic.apply(samples,s,names,out,read,True)
+            dynamic.apply(samples,s,names,out,proxy_read or read,True)
+            if job.get('layout_engine') in ('M25.2','M25.3','M25.4'):
+                import design25
+                design25.vlog(job,s,samples)
+                for ix,cap in enumerate(job['captions']):
+                    if s['at']<=cap[0]<s['at']+s['n']:
+                        labels[ix]=label(cap)
             if s.get('visual'):
                 row=[]
                 for j in sorted(paint.samples(s)):
@@ -103,7 +120,7 @@ def run(job,out,preview=False):
                 for a in range(0,len(ids),8):
                     row=[]
                     for j in ids[a:a+8]:
-                        image=stamp(tone(cv.resize(samples[j],(W,H))),labels,s['at']+j)
+                        image=finish(cv.resize(samples[j],(W,H)),s['at']+j)
                         tile=cv.resize(image,(126,224),interpolation=3)
                         cv.putText(tile,s['id']+' '+str(j),(3,15),0,.41,(70,220,255),1,cv.LINE_AA)
                         row.append(tile)

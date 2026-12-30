@@ -121,7 +121,7 @@ def compose(req,cards,brief):
     shots=[];captions=[];at=0
     for x in seq:
         c=x['card'];n=x['n']
-        shots.append(dict(at=at,take=c['take'],start=x['start'],n=n,speed=x['pace'],id=x['id'],role=x['role'],
+        shots.append(dict(at=at,crop=c.get('crop'),take=c['take'],start=x['start'],n=n,speed=x['pace'],id=x['id'],role=x['role'],
                           seen=x['seen'],why=x['meaning'],match=c.get('fit'),motif=x.get('motif','')))
         if expressive:
             shots[-1]['beat']=x['beat']

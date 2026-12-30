@@ -49,6 +49,10 @@ def samples(e):
     pts=sorted(int(t) for t in points if 0<=t<n)
     for j in np.linspace(0,len(pts)-1,min(len(pts),10),dtype=int):
         frames.update(range(pts[j]-1,pts[j]+2))
+    # Keep trial boundaries in both samples even when the preview budget is saturated.
+    for key,value in timing(e).values():
+        edge=value if key=='start' else value-1
+        frames.update(range(edge-1,edge+2))
     return sorted(t for t in frames if 0<=t<n)
 
 def observable(e):
@@ -138,11 +142,40 @@ def joins(events,results):
                 issues.append(dict(code='rush',cut=i,owner=fix,metric=gap,output_frame=e['at']))
     return issues
 
+def alternative(e):
+    import ensemble212 as en
+    stack=e.get('stack212') or {}
+    if stack.get('mode') not in ('object','extracted'):return
+    alt=stack.get('alternate253')
+    if not alt or not stack.get('path') or not e.get('_tracking_rows'):return
+    box=alt['box']
+    lo,hi=stack['start'],stack['end']
+    if box[2:]!=stack['box'][2:] or not en._clear(e,box,lo,hi):return
+    if any(en.rects(box,c['box'],22) for c in e['layout19']['captions']):return
+    if any(en.rects(box,[x-w/2,y-w/2,w,w],34) for _,x,y,w in stack['path']):return
+    for row in e['_tracking_rows']:
+        if lo<=round(row['t']*30)<hi:
+            if any(en.rects(box,[x*1080-12,y*1920-12,24,24],10) for h in row.get('hands',[])
+                   for x,y,*_ in h.get('landmarks',[])):return
+    return alt
+
+
 def change(e,action):
     import rhythm217,ensemble212
     if not optional(e):raise ValueError('禁止返修锁定画面')
     s=e.get('stack212') or {}
-    if action=='clarify22' and s.get('interaction22'):
+    if action=='relocate' and alternative(e):
+        alt=s.pop('alternate253')
+        s.update(box=alt['box'],placement_cost=alt['cost'])
+        for layer in s['layers']:
+            if layer['op'] in ('live_detail','isolated_subject'):layer['box']=alt['box']
+    elif action in ('enter_later','exit_earlier') and action in timing(e):
+        key,value=timing(e)[action]
+        s[key]=value
+        for layer in s['layers']:
+            if layer['op'] in ('live_detail','isolated_subject'):layer[key]=value
+        s['review']=sorted({s['start'],s['start']+5,s['anchor'],s['end']-6,s['end']-1})
+    elif action=='clarify22' and s.get('interaction22'):
         s['interaction22']['weight']=1.38
     elif action=='tint':
         import json
@@ -169,7 +202,7 @@ def change(e,action):
         e['rhythm217'].update(choice='rest',reason='合成复审后让位于原景',linked=False)
     else:raise ValueError('返修条件已变化')
     e['rhythm217']['repair218']=action
-    for k in ('_draw212','_pixels21','_used21','_approved_caption20'):e.pop(k,None)
+    for k in ('_draw212','_pixels21','_used21','_approved_caption20','_accent212'):e.pop(k,None)
     for k in ('director207','interaction208','acting209','composition212'):
         e.get('_narrative20',{}).pop(k,None)
 
@@ -178,12 +211,26 @@ def clone(e):
     return {**e,**copy.deepcopy({k:v for k,v in e.items() if k in (
         'decision20','_narrative20','layout19','pulse','layers','stack212','rhythm217','degraded_notes')})}
 
+def timing(e):
+    # Only optional overlays may yield to an adjacent shot. Never move the speech cue.
+    s=e.get('stack212') or {}
+    if s.get('mode') not in ('object','extracted') or not s.get('path'):return {}
+    lo,hi,p=s['start'],s['end'],s['anchor']
+    out={}
+    if hi-lo>=32:
+        if p-lo>=17:out['enter_later']=('start',lo+8)
+        if hi-p>=17:out['exit_earlier']=('end',hi-8)
+    return out
+
+
 def options(events,i,issues):
     e=events[i]
     if not optional(e):return []
     out=[]
     if issues=={'faint22'} and (e.get('stack212') or {}).get('interaction22'):
         return ['clarify22']
+    if issues & {'collision','crowd'} and alternative(e):out.append('relocate')
+    if issues & {'rush','break'}:out.extend(timing(e))
     if camera(e) and 'jump' in issues:out.append('smooth')
     if 'chroma' in issues and any(l['op'] in ('type','ring') and l.get('color') for l in e['layers']):out.append('tint')
     if ((e.get('stack212') or {}).get('impact216') or {}).get('style')=='settle':out.append('trace')
@@ -192,7 +239,7 @@ def options(events,i,issues):
 
 def replay(events,actions):
     for i,action in actions:
-        if not 0<=i<len(events) or action not in options(events,i,{'faint22'} if action=='clarify22' else {'jump','chroma'}):
+        if not 0<=i<len(events) or action not in options(events,i,{'faint22'} if action=='clarify22' else {'jump','chroma','collision','rush'}):
             raise ValueError('返修镜头关系变化，请重新预审')
         change(events[i],action)
 
@@ -220,6 +267,8 @@ def plan(events,results,render):
         flags=old['findings']+targeted
         if not flags:continue
         for action in options(work,i,{r['code'] for r in flags}):
+            if action in ('enter_later','exit_earlier') and not any(
+                edge['cut']==i+(action=='exit_earlier') for edge in targeted):continue
             trial=clone(work[i])
             change(trial,action)
             attempt=dict(shot=i+1,action=action,verified=False)

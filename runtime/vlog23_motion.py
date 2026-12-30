@@ -94,7 +94,8 @@ def window(masks, action, shot, plan, peak):
             if best is None or score>best[0]:
                 best=score,i,j
     if not best:
-        raise Reject('无完整独立动作区间，或与字幕、留白冲突')
+        from vlog23_track import Reconsider
+        raise Reconsider('无完整独立动作区间，或与字幕、留白冲突')
     return best[1:]
 
 
@@ -208,38 +209,20 @@ def plan_changes(plan,cards,brief,root,read,tracker=None):
             frames=[f for i,f in enumerate(read(plan['provided'][s['take']],s,True)) if left<=i<right]
             if len(frames)!=right-left or peak>=s['n']:
                 raise track.Reject('观察窗口不完整')
-            import vlog248
-            spec=vlog248.locate(frames,peak-left,a)
-            reason['location']='agent' if 'point' in a else 'flow'
-            local,values=tracker(frames,peak-left,spec)
-            masks=[None]*left+local+[None]*(s['n']-right)
-            energy=np.pad(values,(left,s['n']-right))
-            lo,hi=window(masks,energy,s,plan,peak)
-            bounds=schedule(lo,hi,energy,s,plan,len(pool))
-            layers=[]
-            for index,(start,end) in enumerate(zip(bounds,bounds[1:]),1):
-                while pool:
-                    key=pool.pop(0)
-                    c=cards[key]
-                    n=end-start
-                    if (c['end']-c['start'])*30<n+2:
-                        continue
-                    from vlog23_story import POINT
-                    point=c['start']+(c['end']-c['start'])*POINT[next(v['beat']['sample'] for v in brief['observations'] if v['id']==key)]
-                    t=max(c['start'],min(point-n/60,c['end']-(n+1)/30))
-                    layer=dict(id=key,take=c['take'],start=t,n=n,speed=1.,offset=start)
-                    bg=list(read(plan['provided'][c['take']],layer,True))
-                    if compatible(bg,masks[start:end],a['kind']=='person'):
-                        layers.append(layer)
-                        break
-                if len(layers)!=index:
-                    break
+            import reconsider253
+            masks,energy,lo,hi=reconsider253.window(frames,peak,a,tracker,s,plan,left,reason)
+            layers=reconsider253.place(pool,plan,cards,brief,read,masks,energy,s,a['kind'],lo,hi,reason)
             if len(layers)<2:
-                raise track.Reject('背景遮挡、过密或持续时间不足')
+                reason['eligible_reframe']=True
+                raise track.Reject('背景重复、遮挡、过密或持续时间不足')
             hi=layers[-1]['offset']+layers[-1]['n']
             if hi<=peak:
+                reason['eligible_reframe']=True
                 raise track.Reject('可用背景未覆盖动作证据')
             digest=save_masks(root,masks[lo:hi])
+            for trial in reason.get('trials253',[]):
+                if trial['strategy']=='caption_band' and trial['accepted']:
+                    next(c for c in plan['captions'] if c[0]==trial['caption'])[2]=trial['cy']
             s['motion']=dict(first=lo,last=hi,alpha=digest,layers=layers,kind=a['kind'])
             reason.update(status='dynamic',start=s['at']+lo,end=s['at']+hi,
                           median_motion=round(float(np.median(energy[lo:hi])),3),
@@ -254,6 +237,9 @@ def plan_changes(plan,cards,brief,root,read,tracker=None):
         spec=notes.get(shot['id'])
         if spec and spec['kind']!='scene' and not any(d['id']==shot['id'] for d in decisions):
             decisions.append(dict(id=shot['id'],status='plain',reason='缺少安全依据或保留情绪留白'))
+    for item in decisions:
+        for trial in item.get('trials253',[]):
+            trial['committed']=trial['accepted'] and item['status']=='dynamic'
     plan['motion_review']=decisions
     return decisions
 

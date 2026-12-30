@@ -367,6 +367,8 @@ def _detail(e,rows,moments):
     window=[r for r in rows if lo<=round(30*r['t'])<hi]
     if sum(bool(r.get('hands')) for r in window)<.65*max(1,len(window)):return
     size=max(112,round(max(p[3] for p in path)*1.28))
+    placements=[]
+    import design25
     if any(min(x,1080-x,y,1920-y)<size*.5+1 for _,x,y,_ in path):return
     # Use genuine vacant space. The smallest useful lens must still magnify.
     for side in (362,326,286):
@@ -380,9 +382,19 @@ def _detail(e,rows,moments):
                 if any(rects(box,[u-w/2,v-w/2,w,w],34) for _,u,v,w in path):continue
                 if any(rects(box,[hx*1080-12,hy*1920-12,24,24],10)
                         for r in window for hand in r.get('hands',[]) for hx,hy,*_ in hand.get('landmarks',[])):continue
-                return dict(mode='object',start=lo,end=hi,anchor=pivot,box=box,diameter=size,path=path,
-                            object_id=source['track_id'],declined=[],review=[lo,lo+5,pivot,hi-6,hi-1],
-                            layers=_base_layers(e)+[layer('detail','live_detail',lo,hi,box=box)])
+                metrics=e.get('_field25')
+                noise=design25.quiet_corner(metrics,box) if metrics is not None else 0
+                placements.append((noise+.35*(1-side/362),box))
+    if not placements:return
+    cost,box=min(placements,key=lambda pair:pair[0])
+    # Retain one measured same-size alternate for a failed proof, not a guessed mirror.
+    alternate=min(((value,b) for value,b in placements if b[2]==box[2]
+                   and not rects(box,b,12)),key=lambda pair:pair[0],default=None)
+    return dict(mode='object',start=lo,end=hi,anchor=pivot,box=box,diameter=size,path=path,
+                object_id=source['track_id'],declined=[],review=[lo,lo+5,pivot,hi-6,hi-1],
+                placement_cost=round(cost,3),
+                alternate253=dict(box=alternate[1],cost=round(alternate[0],3)) if alternate else None,
+                layers=_base_layers(e)+[layer('detail','live_detail',lo,hi,box=box)])
 
 
 def _contact(e,take,rows,moments):
@@ -436,7 +448,7 @@ def kinetic(e,index):
 
 
 def plan(cfg,index,events):
-    import creative213
+    import creative213,choice25
     documents=creative213.author(index,events,cfg)
     if any(e.get('performance215') for e in events):
         import stage215,interaction22
@@ -474,7 +486,7 @@ def plan(cfg,index,events):
             continue
         if gate not in (None,'explicit'):continue
         if not gate and (e['at']-recent>=36 or e['layout19'].get('presentation')=='auto'):
-            extra=kinetic(e,index)
+            extra=choice25.competing_detail(e,index) or kinetic(e,index)
             if extra:
                 if extra['mode']=='object':
                     import cutout213
@@ -482,12 +494,26 @@ def plan(cfg,index,events):
                 e['stack212']=extra
                 recent=e['at']+extra['end']
                 continue
+            proof=choice25.discover_shape(e,index)
+            if proof:
+                import copy,stage215
+                # Trial composition must not destroy the existing visual plan on rejection.
+                trial=dict(e,performance215=proof,layout19=copy.deepcopy(e['layout19']),
+                           pulse=copy.deepcopy(e.get('pulse') or {}))
+                stage215.compose_plan([trial],index,observed=proof['source25'])
+                if trial.get('stack212') and not validate(trial):
+                    e.update(trial)
+                    e['choice25']=dict(candidates=['shape','hold'],reason='原声与同一手持物的轮廓、位置和动作相符')
+                    recent=e['at']+e['stack212']['end']
+                    continue
         native=_base_layers(e)
         if native:
             e['stack212']=dict(mode='native',layers=native,declined=[],review=[])
 
 
 def finish(e,d):
+    import choice25
+    d['choice25']=choice25.record(e)
     if e.get('rhythm217'):
         d['rhythm217']=e['rhythm217']
         if e['rhythm217']['choice']=='rest':

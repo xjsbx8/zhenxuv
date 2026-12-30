@@ -196,13 +196,21 @@ def typeset(s):
     runs=s['runs207']
     w,h=s['box'][2:]
     art=Image.new('RGBA',(w+40,h+52))
+    style=s.get('design25')
+    shade,outline='#080612be','#120E1740'
+    if style:
+        base='#ffffff' if style['polarity']=='dark' else '#000000'
+        shade=base+'%02X'%round(78+202*style['backing'])
+        outline=base+'40'
     def ink(shadow):
         x=20
         for text,size,weight in runs:
             font=face(size,weight)
             color='#fffdf8' if text!=s['emphasis207'] else s['accent207']
+            if style:color=tuple(reversed(style['emphasis' if text==s['emphasis207'] else 'ink']))
             ImageDraw.Draw(art).text((x,h+15+(size-h)*.13+(4 if shadow else 0)),text,font=font,anchor='ls',
-                fill='#080612be' if shadow else color,stroke_width=3 if shadow else 1,stroke_fill='#090711bd' if shadow else '#120E1740')
+                fill=shade if shadow else color,stroke_width=(3+round(style['backing']*4) if style else 3) if shadow else 1,
+                stroke_fill=(shade if style else '#090711bd') if shadow else outline)
             x+=round(font.getlength(text))+10
     ink(True)
     art=art.filter(ImageFilter.GaussianBlur(5))

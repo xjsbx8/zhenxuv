@@ -60,10 +60,14 @@ def tile(spec):
     x,y,r,b=f.getbbox(text)
     img=Image.new('RGBA',(r-x+32,b-y+32))
     draw=ImageDraw.Draw(img)
-    white=spec['color']==WHITE
-    draw.text((16-x,19-y),text,font=f,fill='#000000BB' if white else '#ffffffaa',stroke_width=2)
+    design=spec.get('design25')
+    white=design['polarity']=='light' if design else spec['color']==WHITE
+    color=tuple(reversed(design['ink'])) if design else spec['color']
+    opacity='%02X'%round(78+202*design['backing']) if design else ('BB' if white else 'aa')
+    shade=('#000000' if white else '#ffffff')+opacity
+    draw.text((16-x,19-y),text,font=f,fill=shade,stroke_width=2+round(4*design['backing']) if design else 2)
     img=img.filter(ImageFilter.GaussianBlur(4))
-    ImageDraw.Draw(img).text((16-x,16-y),text,font=f,fill=spec['color'],
+    ImageDraw.Draw(img).text((16-x,16-y),text,font=f,fill=color,
         stroke_width=1,stroke_fill='#1010128C' if white else '#FFFFFFA0')
     bitmap=cv.cvtColor(np.array(img),cv.COLOR_RGBA2BGRA)
     return presenter11.smoke(bitmap) if spec.get("smoke11") else bitmap
@@ -247,7 +251,7 @@ def plan(e,sc,frames,library,previous=None):
     return base['cy']
 
 def prepare(cfg,index,events):
-    import presenter11
+    import presenter11,design25
     check_font(cfg['font'])
     if any(e.get('focus')=='compose' and presenter11.enabled(e) for e in events):presenter11.fonts()
     library=index.get('design19') or refs.candidates([],folder=None)
@@ -257,6 +261,8 @@ def prepare(cfg,index,events):
     narrative20.context(events)
     previous=None
     for ix,e in enumerate(events):
+        e.pop('choice25',None)
+        e.pop('_field25',None)
         if e['focus']!='compose':continue
         if 'visual_span' in e:
             e['layout19']=dict(captions=[],notes=['无对白原景，需复核可见信息和隐私'],manual=False)
@@ -287,6 +293,8 @@ def prepare(cfg,index,events):
                 tint=np.clip(255-(rgb.max()-rgb)*.95,[215,204,160],255)
                 e['_tint207']='#%02X%02X%02X'%tuple(map(int,tint))
         previous=plan(e,sc,frames,library,previous)
+        if not (e.get('proof19') or e.get('_manual19') or e.get('picture_take') or e.get('auto_direct') is False):
+            e['_field25']=design25.analyze(frames)
         presenter11.plan(e,sc)
         previous=e["layout19"]["captions"][0]["cy"]
     import director207
@@ -302,6 +310,8 @@ def prepare(cfg,index,events):
     ensemble212.plan(cfg,index,events)
     import rhythm217
     rhythm217.arrange(events)
+    for e in events:
+        design25.spoken(e,e.pop('_field25',None))
     narrative20.finish(events)
 
 def captions(e):

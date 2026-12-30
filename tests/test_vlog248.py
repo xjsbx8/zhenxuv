@@ -134,8 +134,10 @@ class Story(unittest.TestCase):
                   beat=dict(detail='球场',pressure=0,feeling='松开',sample='middle'))
         f.plan['shots'].append(rest)
         self.notes.append(dict(id='d',role='rest',meaning='最后的空地',beat=rest['beat']))
+        # Different plates must have distinct visible pixels as well as separate IDs.
         f.reader=lambda name,s,proxy: ([fixtures.sample(j-9)[0] for j in range(s['n'])] if name=='A'
-                      else [np.repeat(np.linspace(20,120,480,dtype=np.uint8)[:,None,None],270,axis=1).repeat(3,2)]*s['n'])
+                      else [np.repeat(np.linspace(20,120,480,dtype=np.uint8)[:,None,None],270,axis=1).repeat(3,2)
+                            + 22*(ord(name)-ord('B'))]*s['n'])
     def test_real_continuation(self):
         self.setup_rest()
         r=self.decide(fixtures.stub)

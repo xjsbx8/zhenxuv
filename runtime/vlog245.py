@@ -5,7 +5,7 @@ from vlog24 import witnessed
 GUIDE=('先对照选题的处境、意外解释和回答，想观众此刻应该看见什么。每个有创作价值的 beat 可附 visual。'
        'notice 表示细节易漏，relate 表示多个时刻互相解释，hold 表示保留原镜。cue 摘自 beat.detail，'
        'why 摘自 meaning，说明删掉这个细节会漏掉什么。只有素材无敏感信息且重组不误导才填 safe=true。'
-       'notice 由你给观察点 point=[x,y]（归一化，焦点内部，有 motion 时复用其点）。'
+       'notice 已有安全的主体和可见动作时由引擎定位，歧义时再核实 point=[x,y]（归一化，焦点内部）。'
        '关联镜头各自填 relate，并用已核实的 motif 或 gesture 说明共同点。需要人物或物体分离时同时给 motion，notice 可仅在原场景突出主体，不需要备用背景。'
        '停顿、证据演示、纯记录或明确不要包装时填 hold。不要提交动效名、镜头参数、外部图片或时间码。')
 FORMAT=dict(purpose='notice / relate / hold',cue='可见原词',why='表达意图原词',safe='布尔值')
@@ -57,7 +57,7 @@ def cap_band(plan,s):
 
 def album(s,previous,notes,cards,plan,fetch):
     import cv2 as cv,numpy as np,space20
-    if s['n']<68 or s['role']=='hook':return
+    if s['n']<68:return
     band=cap_band(plan,s)
     if band and band[0]<.70:return
     v=s['beat']
@@ -65,6 +65,9 @@ def album(s,previous,notes,cards,plan,fetch):
     for old in reversed(previous):
         n=notes[old['id']]
         intent=n.get('visual',{})
+        if not intent and n.get('motion',{}).get('safe') and n['motion']['kind']!='scene':
+            other=notes[s['id']].get('motion',{})
+            if n['motion']['thread']==other.get('thread'):intent=dict(purpose='relate',safe=True)
         if intent.get('purpose')!='relate' or not eligible(old,intent,notes,cards):continue
         if 'motion' in old or 'visual' in old:continue
         same=any([s.get('motif') and s['motif']==old.get('motif'),
@@ -91,8 +94,9 @@ def album(s,previous,notes,cards,plan,fetch):
 
 def focus(s,n,plan,frames,root,tracker):
     import numpy as np,cv2 as cv,motion20,vlog23_track as track,vlog23_motion as dyn
-    point=n.get('motion',{}).get('point',n['visual'].get('point'))
-    if not point or len(frames)<34:return
+    point=n.get('motion',{}).get('point') or n.get('visual',{}).get('point')
+    if not point:return
+    if len(frames)<34:raise track.Reject('动作前后余量不足，保留原镜')
     peak=s['evidence_frame']
     x,y=point
     band=cap_band(plan,s)
@@ -125,9 +129,8 @@ def focus(s,n,plan,frames,root,tracker):
                 raise track.Reject('背景已足够干净')
             return dict(method='isolate',first=lo,last=hi,alpha=dyn.save_masks(root,masks[lo:hi]),
                         reason='现场背景干扰动作，仅分离主体和环境焦点')
-        except (track.Reject,ImportError,RuntimeError,cv.error):
-            # Uncertain subject edges must not leave a frozen cutout.
-            return
+        except (ImportError,RuntimeError,cv.error) as err:
+            raise track.Reject('主体跟踪不可用，保留原镜') from err
     if lock<19 or lock>s['n']-7:return
     # A single gradual push, never a pulse back to the original framing.
     return dict(method='push',point=point,stop=lock,zoom=round(1+min(.057,.00145*lock),4),
@@ -150,7 +153,7 @@ def direct(plan,cards,brief,root,read,angle,tracker=None):
     if not views and not any('beat' in s for s in shots):return dyn.plan_changes(plan,cards,brief,root,read,tracker)
     plates=[n for n in filtered if n.get('motion',{}).get('kind')=='scene']
     subjects={n['id'] for n in filtered if n.get('motion',{}).get('kind') in ('held','person','object')}
-    import vlog248
+    import vlog248,choice25
     direction=vlog248.assess(plan,notes,plates,subjects,cards)
     plan['direction']=direction
     motion=[];used=set();recalled=set()
@@ -166,7 +169,9 @@ def direct(plan,cards,brief,root,read,angle,tracker=None):
         role=s['role']
         link={'hook':'first','pivot':'change','close':'last'}.get(role)
         grounded=bool(link and voice.get(link) and voice[link] in beat.get('detail',''))
-        return direction[s['id']]['priority']+beat.get('pressure',0)+.9*grounded+.35*(role=='pivot')
+        d=direction[s['id']]
+        d['demand']=choice25.demand(s,d,cards[s['id']])
+        return d['priority']+d['demand']+.9*grounded
     accents=0
     for ix,s in sorted(enumerate(shots),key=lambda item:-weight(item[1])):
         k=s['id'];v=views.get(k,{})
@@ -183,36 +188,59 @@ def direct(plan,cards,brief,root,read,angle,tracker=None):
         if k in recalled:
             r['reason']='此镜作为后文回看依据，保留原始构图'
             continue
-        if k in subjects and not v:v=dict(safe=True,purpose='relate')
-        if not eligible(s,v,notes,cards):continue
+        if k in subjects and not v:
+            v=dict(safe=True,purpose='notice' if intent.get('local_detail') else 'relate')
+            r['inferred']=v['purpose']
+            if intent.get('local_detail'):
+                r.update(cue=s['beat']['gesture'],why=notes[k]['meaning'])
+        if not eligible(s,v,notes,cards):
+            r['reason']='没有可安全用于强调的观察，或画面质量不足'
+            continue
         if plan['arc']=='quiet' and s['beat']['pressure']<3:continue
         if any(vlog248.conflicts(s,t,intent,plan['arc'],plan['bpm']) for t in active):
             r['reason']='为相邻视觉重点留出间隔'
             continue
-        # Reserve breathing space based on duration and arc, not a periodic shot template.
-        spacing={'quiet':195,'reflect':140,'release':106}.get(plan['arc'],150)
-        if len(active)>=max(1,round(sum(x['n'] for x in shots)/spacing)):
-            r['reason']='已保留主要视觉重点'
-            continue
         n=notes[k]
+        word=phrase(plan,s,voice) if not accents and s['role'] in ('hook','pivot') else None
+        options=choice25.candidates(s,v,n,intent,word)
+        load=choice25.fatigue(s,active,plan['arc'],plan['bpm'])
+        r.update(candidates=options+['hold'],attention_load=load,demand=intent['demand'])
+        if load and load+.75>intent['demand']:
+            r['reason']='附近的视觉重点仍在占用注意力，保留实拍'
+            continue
         effect=None
         try:
-            if v['purpose']=='relate':
-                if k in subjects:
+            if 'exchange' in options or 'space' in options:
+                if 'exchange' in options:
                     eligible_plates=[p for p in plates if p['id'] not in used]
                     results=dyn.plan_changes(dict(plan),cards,dict(observations=[n]+eligible_plates),root,read,tracker)
                     motion.extend(results)
+                    if results and results[0].get('trials253'):
+                        r['trials253']=list(results[0]['trials253'])
                     if results and results[0]['status']=='plain':
                         r['declined']=results[0]['reason']
+                        r['reason']=r['declined']
+                        if 'space' not in options or not results[0].get('eligible_reframe'):continue
                     if 'motion' in s:
                         used.update(z['id'] for z in s['motion']['layers'])
                         r.update(method='exchange',reason=intent.get('intent','动作串联不同环境'))
                         active.append(s)
                         continue
-                effect=album(s,shots[:ix],notes,cards,plan,fetch)
+                if 'space' in options:effect=album(s,shots[:ix],notes,cards,plan,fetch)
+                if 'declined' in r:
+                    r.setdefault('trials253',[]).append(dict(strategy='space_reframe',trigger=r['declined'],
+                        accepted=bool(effect),committed=bool(effect),
+                        reason=effect['reason'] if effect else '缺少有意义且可见的前文呼应'))
+                    if not effect:continue
                 if effect:recalled.update(effect['rig']['ids'][:-1])
-            elif v['purpose']=='notice' and s['beat']['pressure']>=2 and (n.get('motion') or v.get('point')):
+            elif 'detail' in options:
                 frames=fetch(s)
+                if n.get('motion') and v.get('point') and not n['motion'].get('point'):
+                    n=dict(n,motion=dict(n['motion'],point=v['point']))
+                if n.get('motion') and not n['motion'].get('point'):
+                    spec=vlog248.locate(frames,s['evidence_frame'],n['motion'])
+                    n=dict(n,motion=spec)
+                    r['location']='flow'
                 effect=focus(s,n,plan,frames,root,tracker or track.trace)
                 if effect:
                     import steady223,numpy as np
@@ -221,14 +249,15 @@ def direct(plan,cards,brief,root,read,angle,tracker=None):
                         effect=None
                     elif policy['mode']=='steady':
                         effect['stabilizer']=policy
+        except track.Reject as err:
+            r['reason']=str(err)
+            continue
         except (OSError,RuntimeError,ValueError,ImportError,cv.error) as err:
             r['reason']='视觉依据不可用 '+type(err).__name__
             continue
-        if effect is None and not accents and s['role'] in ('hook','pivot') and s['beat']['pressure']>=2:
-            word=phrase(plan,s,voice)
-            if word:
-                effect=dict(method='accent',reason='只强调已选文案中的转折词',**word)
-                accents+=1
+        if effect is None and 'accent' in options:
+            effect=dict(method='accent',reason='只强调已选文案中的转折词',**word)
+            accents+=1
         if not effect:
             r['reason']=r.get('declined') or r.get('recheck') or '缺少可靠动作、关联画面或足够展示时间'
             continue

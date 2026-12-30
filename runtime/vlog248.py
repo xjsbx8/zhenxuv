@@ -46,10 +46,12 @@ def prepare(req, brief):
         if spec and not spec['safe'] and (n.get('motion') or v.get('safe') and v.get('purpose')!='hold'):
             raise ValueError('该素材已标为不可重组，请保留原镜或重新核对观察')
         if (spec and spec['safe'] and 'motion' not in n and ('visual' not in n or
-                (v.get('purpose')=='relate' and v.get('safe') is True)) and isinstance(b.get('detail'),str) and list(matches(re.escape(spec['subject']),b['detail']))):
+                (v.get('purpose') in ('relate','notice') and v.get('safe') is True)) and isinstance(b.get('detail'),str) and list(matches(re.escape(spec['subject']),b['detail']))):
             if (spec['kind']=='scene' and n.get('role')=='rest' or
                     spec['kind']!='scene' and b.get('gesture') and n.get('role')!='rest'):
                 n=dict(n,motion=dict(spec))
+                if spec['kind']!='scene' and v.get('purpose')=='notice' and 'point' in v:
+                    n['motion']['point']=v['point']
         m=n.get('motion')
         if isinstance(m,dict) and m.get('kind')!='scene' and m.get('safe') and isinstance(m.get('thread'),str):
             threads.add(m['thread'])
@@ -93,7 +95,9 @@ def locate(frames,peak,spec):
         dist=cv.distanceTransform(np.uint8(region),cv.DIST_L2,3)
         _,radius,_,point=cv.minMaxLoc(dist)
         if radius>=4:centers.append(point)
-    if len(centers)!=1:raise track.Reject('独立运动主体不唯一或不可见，保留现场')
+    if len(centers)>1 and spec['kind']!='person':
+        raise track.Reject('多个独立运动物件，不能确定对象身份')
+    if len(centers)!=1:raise track.Reconsider('独立运动主体不唯一或不可见，保留现场')
     x,y=centers[0]
     return dict(spec,point=[(x+.5)/mask.shape[1],(y+.5)/mask.shape[0]])
 
@@ -130,6 +134,15 @@ def assess(plan,notes,plates,subjects,cards):
                     d.update(priority=3+int(echo)+.5*max(0,delta,drop),
                              intent='同一动作承载不同感受' if echo else
                              '动作后留出余韵' if drop>0 else '让环境变化跟着动作推进')
+            elif not v and not plates and p>=2 and s['n']>=34:
+                # No background story was proposed. A visible, meaningful gesture can stand alone.
+                from vlog24 import witnessed
+                gesture=beat.get('gesture') or ''
+                detail=beat.get('detail') or ''
+                if (n.get('meaning','').strip() and witnessed(gesture,detail)
+                    and n['motion']['subject'] in detail and (p>=3 or changed or delta or drop or echo)):
+                    d.update(local_detail=True,intent='动作本身承载情绪，在现场辨认主体')
+                else:d['missing']='核实这个动作对当前叙事的意义'
             else:d['missing']='缺少同一经历下两个独立的安全空景'
         elif (p>=2 and 'motion' not in n and (beat.get('gesture') or
               v.get('purpose')=='relate' or v.get('point') and echo)):
@@ -174,8 +187,11 @@ def handoff(plan,notes,cards,root,read):
         if any(a<t['at']+t['n'] and b>s['at']+offset for a,b,*_ in plan['captions']):continue
         start=t['start']-length*t['speed']/30
         if start<c['start'] or t['at']!=s['at']+s['n']:continue
-        layer=dict(id=t['id'],take=t['take'],start=start,n=length,speed=t['speed'],offset=offset)
+        layer=dict(crop=t.get('crop'),id=t['id'],take=t['take'],start=start,n=length,speed=t['speed'],offset=offset)
         # Do not reuse any interval that is already on the timeline.
+        if any(z['take']==t['take'] and z['start']<t['start'] and
+               z['start']+z['n']*z.get('speed',1)/30>start
+               for shot in plan['shots'] for z in shot.get('motion',{}).get('layers',[])):continue
         if any(z is not t and z['take']==t['take'] and z['start']<t['start'] and
                z['start']+z['n']*z['speed']/30>start for z in plan['shots']):continue
         masks=dyn.load_masks(root,m)

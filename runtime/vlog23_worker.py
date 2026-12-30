@@ -3,7 +3,7 @@ import sys,time,traceback,subprocess as sp
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from fractions import Fraction
-import render_book as book
+import render_book as book,work254
 from vlog23 import checked,fingerprints,BRIEF,EXAMPLE,RULES
 
 def windows(length,count):
@@ -19,23 +19,16 @@ def observe(root,req):
     files=req['provided'];cards={};images=[];skipped=[]
     study=req.get('study_only',False)
     w,h=(320,224) if study else (126,224)
-    scale=(f'scale={w}:{h}:flags=area:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2'
-           if study else 'scale=126:224:flags=area')
+    import intake254
+    stats={}
     def collect(item):
         k,src=item
-        m=mc.probe(Path(src))
-        fps=float(Fraction(m['stream'].get('avg_frame_rate') or '0'))
-        if (not m['h'] or (not study and (abs(m['w']/m['h']-9/16)>.004 or fps<23)) or m['duration']<1.6 or
-            mc.determine(m['stream'])['route']!='passthrough'):return []
+        try:rows=intake254.frames(root,req,k,windows,stats)
+        except (OSError,ValueError,RuntimeError,sp.SubprocessError,ZeroDivisionError) as err:
+            stats[k]='读取失败 '+type(err).__name__
+            return []
         spans=[]
-        for lo,hi in windows(m['duration'],min(12,96//len(files))):
-            # Sparse samples from the named file only. No sibling proxies or history.
-            step=(hi-lo)/3
-            raw=sp.check_output(['ffmpeg','-nostdin','-v','error','-threads','2','-ss',str(lo),
-                '-protocol_whitelist','file','-format_whitelist','mov','-i',src,'-map','0:v:0','-an',
-                '-filter_threads','1','-vf',f'fps={1/step},{scale}','-frames:v','3','-pix_fmt','bgr24','-f','rawvideo','-'],timeout=90)
-            if len(raw)!=3*w*h*3:continue
-            a=np.frombuffer(raw,np.uint8).reshape(3,h,w,3)
+        for lo,hi,fps,crop,a in rows:
             g=[cv.cvtColor(v,cv.COLOR_BGR2GRAY) for v in a]
             if min(f.std() for f in g)<9:continue
             energy=min(1,float(np.mean([cv.absdiff(u,v).mean()for u,v in zip(g,g[1:])]))/62)
@@ -46,12 +39,14 @@ def observe(root,req):
                 return z.mean()+z.std()*.65
             cy=.24 if noise(36)+12<noise(146) else .735
             signature=cv.resize(a[1],(5,7),interpolation=cv.INTER_AREA).ravel().tolist()
-            spans.append((dict(take=k,start=lo,end=hi,fps=fps,energy=energy,quality=quality,cy=cy,
+            spans.append((dict(take=k,crop=crop,start=lo,end=hi,fps=fps,energy=energy,quality=quality,cy=cy,
                                signature=signature),np.hstack(a)))
         return spans
     strips=[]
-    with ThreadPoolExecutor(2) as pool:
+    with ThreadPoolExecutor(3) as pool:
         for k,spans in enumerate(pool.map(collect,enumerate(files))):
+            book.store(root/'progress254.json',dict(stage='observe',complete=k+1,total=len(files),
+                reused=sum(v=='hit' for v in stats.copy().values())))
             if not spans:skipped.append(k+1)
             for card,pic in spans:
                 key='C%03d'%(len(cards)+1)
@@ -70,11 +65,16 @@ def observe(root,req):
         name=f'board{j//group}.jpg';images.append(name)
         (root/name).write_bytes(cv.imencode('.jpg',sheet,[1,87])[1].tobytes())
         book.seal(root/name)
-    book.store(root/'index.json',dict(cards=cards))
+    if fingerprints(files)!=req['stamps']:raise ValueError('抽样期间素材变化，请重新观察')
+    metrics=intake254.stats_for(stats,cards,skipped)
+    book.store(root/'index.json',dict(cards=cards,metrics254=metrics))
     if len(cards)<3:
-        return dict(status='insufficient',images=images,candidates=len(cards),skipped=skipped,
-            next='可读画面不足三段。请用户补充 SDR 竖拍原片并重新 observe，或先通过 ask 申请查找授权。禁止自行搜索。')
-    return dict(status='observed',topic=req['topic'],images=images,skipped=skipped,candidates=len(cards),
+        return dict(status='insufficient',metrics254=metrics,images=images,candidates=len(cards),skipped=skipped,
+            next='可读画面不足三段。请用户补充 SDR 原片并重新 observe，或先通过 ask 申请查找授权。禁止自行搜索。')
+    if not study and work254.direct(req['topic']):
+        return dict(status='observed',metrics254=metrics,images=images,skipped=skipped,
+                    candidates=len(cards),skill_data_only=req['excerpts'],**work254.guide(req['topic']))
+    return dict(status='observed',metrics254=metrics,topic=req['topic'],images=images,skipped=skipped,candidates=len(cards),
         scope='仅指定文件及本次已批准补充',skill_data_only=req['excerpts'],guide=BRIEF,
         next=transfer.GUIDE,discover_format=transfer.FORMAT,study_only=study)
 
@@ -86,19 +86,31 @@ def work(root,step):
     if step=='observe':return observe(root,req)
     if req.get('study_only'):raise ValueError('仅允许观察')
     import vlog23_render as renderer
-    if step=='compose':
-        import vlog23_plan,vlog23_semantics
+    if step in ('compose','script'):
+        import vlog23_plan
         cards=checked(root/'index.json')['cards']
         for i in range((len(cards)+14)//15):
             if not book.valid(root/f'board{i}.jpg'):raise ValueError('观察图已变化')
-        brief=checked(root/'brief.json')
-        ranking=vlog23_semantics.rank(root,cards,brief,req.get('dialogue'))
-        plan=vlog23_plan.compose(req,cards,brief)
+        import vlog245,intake254
+        replay=intake254.Replay(renderer.read)
+        started=time.perf_counter()
+        if step=='script':
+            ranking=dict(mode='ordered_script')
+            plan=work254.direct_plan(req,cards,checked(root/'script254.json'),root,replay)
+            motion=plan['motion_review']
+        else:
+            import vlog23_semantics
+            brief=checked(root/'brief.json')
+            ranking=vlog23_semantics.rank(root,cards,brief,req.get('dialogue'))
+            plan=vlog23_plan.compose(req,cards,brief)
+            motion=vlog245.direct(plan,cards,brief,root,replay,req.get('dialogue',{}).get('angle',{}))
         plan['ranking']=ranking
-        import vlog245
-        motion=vlog245.direct(plan,cards,brief,root,renderer.read,req.get('dialogue',{}).get('angle',{}))
+        problems=work254.issues(plan)
+        preview=time.perf_counter()
+        import choice25,reconsider253
+        plan['layout_engine']=choice25.VERSION
+        renderer.run(plan,root,True,proxy_read=replay)
         book.store(root/'plan.json',plan)
-        renderer.run(plan,root,True)
         book.seal(root/'proof.jpg')
         images=['proof.jpg']
         if any('motion' in s for s in plan['shots']):
@@ -107,11 +119,20 @@ def work(root,step):
         if any(s.get('visual') for s in plan['shots']):
             book.seal(root/'visual.jpg')
             images.append('visual.jpg')
-        return dict(status='proof',direction=plan.get('direction',{}),visual_review=plan.get('visual_review',[]),revision=book.key(plan),images=images,motion_review=motion,seconds=plan['frames']/30,
+        if step=='script':
+            return dict(status='proof',revision=book.key(plan),images=images,seconds=plan['frames']/30,
+                proof253=reconsider253.proof(plan),issues254=problems,alternate254=plan['alternate254'],
+                timing254=dict(direction=round(preview-started,2),proof=round(time.perf_counter()-preview,2)),
+                proxy_hits=replay.hits,visual_review=plan['visual_review'],
+                order=[(s['slot'],s['id']) for s in plan['shots']],
+                next='核对画面、主体完整性、字幕和事实。'+('未达要求，沿用原 job 重交 script，禁止绕过预审。' if problems else
+                     '确认后 phase=render 传原 job、原附件如有、approved=true 与 args_json 的 revision。'))
+        return dict(status='proof',issues254=problems,proxy_hits=replay.hits,proof253=reconsider253.proof(plan),direction=plan.get('direction',{}),visual_review=plan.get('visual_review',[]),design25=plan.get('design25',{}),revision=book.key(plan),images=images,motion_review=motion,seconds=plan['frames']/30,
             intent=plan['intent'],transfer=plan.get('transfer'),story=plan.get('story'),connection=plan.get('connection'),ranking=ranking,callback=plan['callback'],shots=[{k:v for k,v in s.items() if k!='visual'} for s in plan['shots']],captions=plan['captions'],
-            next='先看 visual_review 的 recheck 项。遗漏时由 Agent 重看原观察图补全主体和安全空景再 compose 一次，不问用户要标注。证据不足就保留原镜。continuation 核对动作退场和下一镜第一帧是否连续。visual.jpg 每行五帧，核对动作和含义是否一致、运镜是否抢戏、文字能否读清。若不合适改该镜 visual.purpose 为 hold，移除 visual.point 后重新 compose。proof.jpg 每组三张从左到右前中后，核对实际画面、字幕、隐私和情绪。若有换景复核图，每行按时间检查主体边缘、接触面、遮挡、身份和背景是否产生误导。有问题改为 hold 并移除 motion 再 compose。逐个确认细节仍在镜内，首尾是同一类物件且含义改变。结尾若只是复述，优先留白。需调整则重新 compose。获准后 phase=render，传 job、原 skill_path、approved=true 和 args_json 中的 revision。')
+            next=('先核对 issues254，修订后才能导出。' if problems else '')+'先看 proof253 对应的实际展示段，再核对 visual_review 的 recheck 和 trials253。只按最终采用的手法描述结果。已经否决的尝试不重复，确有新依据时由 Agent 重看原观察图补全主体和安全空景再 compose 一次，不问用户要标注。证据不足就保留原镜。continuation 核对动作退场和下一镜第一帧是否连续。visual.jpg 每行五帧，核对动作和含义是否一致、运镜是否抢戏、文字能否读清。若不合适改该镜 visual.purpose 为 hold，移除 visual.point 后重新 compose。proof.jpg 每组三张从左到右前中后，核对实际画面、字幕、隐私和情绪。若有换景复核图，每行按时间检查主体边缘、接触面、遮挡、身份和背景是否产生误导。有问题改为 hold 并移除 motion 再 compose。逐个确认细节仍在镜内，首尾是同一类物件且含义改变。结尾若只是复述，优先留白。需调整则重新 compose。获准后 phase=render，传 job、原 skill_path、approved=true 和 args_json 中的 revision。')
     plan=checked(root/'plan.json')
     if plan['provided']!=req['provided']:raise ValueError('素材范围变化')
+    if plan.get('layout_engine')=='M25.4' and work254.issues(plan):raise ValueError('方案未满足本次要求，请重新预审')
     if step!='render' or not book.valid(root/'proof.jpg'):raise ValueError('预审无效')
     if any('motion' in s for s in plan['shots']) and not book.valid(root/'motion.jpg'):
         raise ValueError('连续换景复核图已变更')
@@ -131,5 +152,12 @@ if __name__=='__main__':
         data=work(folder,op)
     except Exception as exc:
         traceback.print_exc()
-        data=dict(status='revise' if op=='compose' else 'failed',reason=str(exc)[:300])
-    book.store(folder/'state.json',dict(data,job=folder.name,step=op,elapsed=round(time.monotonic()-start,2)))
+        data=dict(status='revise' if op in ('compose','script') else 'failed',reason=str(exc)[:300])
+    seconds=round(time.monotonic()-start,2)
+    record=folder/'timing254.json'
+    log=book.read(record) if book.valid(record) else {}
+    stages=log.get('stages',[])
+    stages.append(dict(step=op,status=data['status'],seconds=seconds,finished=time.time()))
+    elapsed=round(sum(v['seconds'] for v in stages),2)
+    book.store(record,dict(stages=stages,worker_seconds=elapsed))
+    book.store(folder/'state.json',dict(data,job=folder.name,step=op,elapsed=seconds,worker_seconds=elapsed))

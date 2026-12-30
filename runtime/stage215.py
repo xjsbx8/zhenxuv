@@ -37,7 +37,7 @@ def cadence(e):
     if not any(t<peak[0]-3 for t,_ in expr) or not any(t>peak[0]+3 for t,_ in expr):return None
     return peak[0]
 
-def compose_plan(events,index):
+def compose_plan(events,index,*,observed=None):
     import ensemble212 as en
     refs=story.lessons(index)
     last=None
@@ -60,6 +60,8 @@ def compose_plan(events,index):
         role=meta['beat']
         if role not in ('show','use'):last=None;continue
         ref=refs.get('shape' if role=='show' else 'tool')
+        proof=observed if len(events)==1 else None
+        if proof:ref=dict(source='measured_object',frame=proof['frame'])
         if not ref: last=None;continue
         keyword=e.get('keyword','')
         if not keyword: last=None;continue
@@ -71,6 +73,7 @@ def compose_plan(events,index):
         if anchor is None or not 0<=anchor<n:last=None;continue
         choices=[]
         for kind in (('shape','hand') if role=='show' else ('tool','hand')):
+            if proof and kind!='shape':continue
             group=interaction22.pick(rows,kind,anchor,n,meta['observed'].get('grip',0)>0,e['layout19'].get('source_text22'),show=role=='show')
             if not group:continue
             if kind=='hand' and not any(r.get('hands') for r in rows if abs(30*r['t']-anchor)<18):continue
@@ -81,6 +84,8 @@ def compose_plan(events,index):
                 if max(obs.dist(q,group[0][1]) for _,q,_ in group)<4 and not all(v['grip'] for _,_,v in group):continue
                 if any(v['cy']>394 or v['area']>34800 for _,_,v in group):continue
                 if any(not clean_path(v) for _,_,v in group):continue
+                import choice25
+                if not choice25.bound_shape(group,proof):continue
             elif any(p[1]>357 or p[1]<34 for _,p,_ in group):continue
             if last and kind==last['kind'] and e['at']+lo-last_end<32 and e['layout19'].get('presentation')!='auto':continue
             score=(6 if kind=='shape' else 3 if kind=='tool' else 0)+min(1,(hi-lo)/30)-abs(apex-anchor)/32

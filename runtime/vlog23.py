@@ -1,7 +1,7 @@
 """Project-local Vlog flow. The host supplies the user's attachments, never a search by default."""
 from pathlib import Path
 import os,time,uuid,subprocess as sp,re
-import creative21,render_book as book,live_media as lm,skill_attachment as skill,flight
+import work254,creative21,render_book as book,live_media as lm,skill_attachment as skill,flight
 
 import vlog23_story as story
 EXT={'.mov','.mp4','.m4v'}
@@ -86,6 +86,11 @@ def result(root):
     if not state:raise ValueError('找不到 Vlog 任务')
     if state['status']=='running' and time.time()-state['start']>1800:
         raise ValueError('任务超时，请核对工作进程')
+    if state['status']=='running':
+        state['elapsed']=round(time.time()-state['start'],2)
+        progress=root/'progress254.json'
+        if state['step']=='observe' and book.valid(progress) and progress.stat().st_mtime>=state['start']:
+            state['progress254']=book.read(progress)
     images=[]
     for name in state.pop('images',[]):
         if not re.fullmatch(r'board[0-9]+[.]jpg|proof[.]jpg|visual[.]jpg|motion[.]jpg|overview[.]jpg',name) or not book.valid(root/name):
@@ -96,7 +101,7 @@ def result(root):
 def launch(root,step):
     exe=lm.ai_python()
     if not Path(exe).is_file():raise ValueError('请安装帧序 AI 环境')
-    book.store(root/'state.json',dict(job=root.name,status='running',start=time.time(),step=step,next='frame_flow action=vlog phase=status 传 job'))
+    book.store(root/'state.json',dict(job=root.name,status='running',start=time.time(),step=step,next='frame_flow action=vlog phase=status 只传本次 job 和 wait_seconds=15，无需重建工程'))
     try:
         with (root/'worker.log').open('ab') as log:
             sp.Popen([exe,'-B',Path(__file__).with_name('vlog23_worker.py'),root,step],
@@ -113,7 +118,7 @@ def command(e,a):
         'learn':{'job','args_json','user_request'},'forget':{'job','user_request'},'status':{'job','wait_seconds'},
         'ask':{'job','args_json'},'expand':{'job','args_json','user_request'},'cancel':{'job','args_json'},
         'ideas':{'job','skill_path','args_json'},'respond':{'job','skill_path','args_json','user_request'},
-        'compose':{'job','args_json','skill_path'},'render':{'job','approved','skill_path','args_json'}}
+        'script':{'job','args_json','skill_path'},'compose':{'job','args_json','skill_path'},'render':{'job','approved','skill_path','args_json'}}
     if phase not in options or set(a)-{'action','phase'}-options[phase]:raise ValueError('Vlog 阶段或参数不符 '+str(options))
     import vlog23_feedback as audience
     if phase=='insights':return audience.insights()
@@ -123,22 +128,39 @@ def command(e,a):
         if set(config)-{'study_only'} or type(config.get('study_only',False))!=bool:raise ValueError('只接收布尔值 study_only')
         topic=a.get('user_request','').strip() or '由本次画面自主发现选题'
         if not 2<=len(topic)<=600:raise ValueError('请提供用户选题')
-        if not a.get('skill_path'):raise ValueError('请附本次用户上传的编导 Skill')
-        profile,sha,docs=skill.load(a['skill_path'])
+        if a.get('skill_path'):
+            profile,sha,docs=skill.load(a['skill_path'])
+            chunks=skill.index(docs)
+            excerpts=(skill.search(chunks,topic,2) or list(chunks.values())[:2])
+        elif work254.direct(topic) and not config.get('study_only'):
+            sha=None;excerpts=[]
+        else:raise ValueError('开放选题请附本次编导 Skill。逐句定稿可直接传用户原文和至少三句引号字幕')
         files=sources(a.get('speakers'))
-        chunks=skill.index(docs)
-        excerpts=(skill.search(chunks,topic,2) or list(chunks.values())[:2])
         req=dict(voice_version=1,study_only=config.get('study_only',False),topic=topic,provided=files,stamps=fingerprints(files),skill=sha,
                  excerpts=[dict(id=v['id'],text=v['text'][:490]) for v in excerpts])
         if not Path(lm.ai_python()).is_file():raise ValueError('请安装帧序 AI 环境')
-        root=base/uuid.uuid4().hex
-        root.mkdir(parents=True)
-        book.store(root/'request.json',req)
-        return launch(root,'observe')
+        base.mkdir(parents=True,exist_ok=True)
+        # Coalesce only identical in-flight work. Never resume a previous user's brief.
+        handle=base/('inflight-'+book.key(req))
+        with e.flash.lock(handle.with_suffix('.lock')) as free:
+            if not free:raise ValueError('同一请求正在启动，稍后重试一次即可')
+            old=book.read(handle) if book.valid(handle) else {}
+            if old and time.time()-old['at']<600:
+                prev=base/e.flash.clean_id(old['job'])
+                if book.valid(prev/'state.json') and book.valid(prev/'request.json'):
+                    st=checked(prev/'state.json')
+                    if st.get('status')=='running' and st.get('step')=='observe' and checked(prev/'request.json')==req:
+                        return result(prev)
+            root=base/uuid.uuid4().hex
+            root.mkdir()
+            book.store(root/'request.json',req)
+            out=launch(root,'observe')
+            book.store(handle,dict(job=root.name,at=time.time()))
+            return out
     root=base/e.flash.clean_id(a.get('job',''))
     if not root.is_dir():raise ValueError('Vlog 任务不存在')
     if phase=='status':
-        stop=time.monotonic()+min(20,max(0,a.get('wait_seconds',1)))
+        stop=time.monotonic()+min(20,max(0,a.get('wait_seconds',15 if os.getenv('FRAME_TOOL_PROFILE')=='doubao-flash' else 1)))
         while time.monotonic()<stop and book.read(root/'state.json').get('status')=='running':time.sleep(.25)
         return result(root)
     with e.flash.lock(root/'active.lock') as free:
@@ -159,7 +181,15 @@ def command(e,a):
             req['stamps']=fingerprints(req['provided'])
             book.store(root/'request.json',req)
             return launch(root,'observe')
-        if not a.get('skill_path') or skill.load(a['skill_path'])[1]!=req['skill']:raise ValueError('续接请使用本次原编导附件')
+        if req.get('skill') is not None:
+            if not a.get('skill_path') or skill.load(a['skill_path'])[1]!=req['skill']:raise ValueError('续接请使用本次原编导附件')
+        elif phase not in ('script','render') or not work254.direct(req['topic']):
+            raise ValueError('逐句定稿只用原 job 进入 script。开放创作请附编导 Skill')
+        if phase in ('script','compose','render') and state['status']=='running':
+            return result(root)
+        if phase=='render' and state['status']=='done' and a.get('approved') is True and args=={'revision':book.key(checked(root/'plan.json'))}:
+            if not book.valid(root/'vlog.mp4'):raise ValueError('成片凭据变化，请核对文件')
+            return result(root)
         import vlog23_transfer as transfer
         if phase=='discover':
             if state['status'] not in ('observed','discovered','pitched','chosen','revise','proof'):raise ValueError('须先完成观察')
@@ -185,7 +215,9 @@ def command(e,a):
                     next='按顺序展示一句话切入点，说明观众可能想到的经历和看完的收获。participation 是假设，不代写评论，不承诺传播效果。fit 仅反映画面条件。若 voice.selected 标记超时或措辞风险，说明原因。只呈现能用真实场景说明的观点。只问推荐方向的一个问题。用户指定全自动或跳过时不追问。phase=respond 带原 job、skill_path 和 args_json 的 revision、choice（从1起）、mode（personal 或 skip）。personal 通过 user_request 传本轮用户愿意用于创作的细节，不能代答。选方向无需提供记忆，使用 skip。')
             else:
                 if state['status']!='pitched':raise ValueError('请先提出角度')
-                ctx=dialogue.decide(state,args,a.get('user_request',''))
+                reply=a.get('user_request','')
+                if args.get('mode')=='skip' and reply.strip() in ('跳过','skip',req.get('topic')):reply=''
+                ctx=dialogue.decide(state,args,reply)
                 req['dialogue']=ctx
                 book.store(root/'request.json',req)
                 rule=('仅以用户本次补充改变转折和余韵。anchor 取原话中 2–40 字不敏感的片段，在每个 pivot 的 meaning 解释如何用可见动作表达它。字幕不得照搬该片段。'
@@ -208,16 +240,39 @@ def command(e,a):
             book.store(root/'state.json',data)
             return data
         if req.get('study_only'):raise ValueError('仅选题分析的任务不能编排或导出')
-        if phase=='compose':
+        if phase=='script':
+            if state['status'] not in ('observed','revise','proof'):raise ValueError('须先完成观察，沿用原 job')
+            script=root/'script254.json'
+            if set(args)=={'replace'}:
+                changes=args['replace']
+                args=checked(script)
+                ids={z['id'] for z in args['observations']}
+                if not isinstance(changes,list) or not changes or not all(isinstance(v,dict) and isinstance(v.get('id'),str) and v['id'] in ids for v in changes):
+                    raise ValueError('replace 只接收上次提交过的编号')
+                patch={v['id']:v for v in changes}
+                if len(patch)!=len(changes):raise ValueError('replace 编号重复')
+                args['observations']=[patch.get(v['id'],v) for v in args['observations']]
+            cards=checked(root/'index.json')['cards']
+            work254.timeline(req,cards,work254.compile_script(req,cards,args))
+            if (state.get('step')=='script' and state['status']=='proof' and book.valid(script)
+                and checked(script)==args and req['stamps']==fingerprints(req['provided'])):
+                return result(root)
+            book.store(script,args)
+        elif phase=='compose':
             if state['status'] not in ('observed','discovered','proof','revise','chosen'):raise ValueError('请等待观察完成')
             if req.get('voice_version') and not req.get('dialogue',{}).get('angle',{}).get('voice'):
                 raise ValueError('新任务先 discover、ideas、respond 核对开场与主旨')
             import vlog23_plan
             args=vlog248.prepare(req,args)
             vlog23_plan.compose(req,checked(root/'index.json')['cards'],args)
+            if (state.get('step')=='compose' and state['status']=='proof' and book.valid(root/'brief.json')
+                and checked(root/'brief.json')==args and req['stamps']==fingerprints(req['provided'])):
+                return result(root)
             book.store(root/'brief.json',args)
         elif (state['status']!='proof' or a.get('approved') is not True or args!={'revision':state['revision']}):
             raise ValueError('须核图、获得导出同意，并传回当前 revision')
+        elif state.get('issues254'):
+            raise ValueError('预审存在未满足要求，保留原 job 修订。'+state['issues254'][0])
         elif state['revision']!=book.key(checked(root/'plan.json')):raise ValueError('方案已变化')
         return launch(root,phase)
 
