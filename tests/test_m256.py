@@ -131,7 +131,7 @@ class Transfer(unittest.TestCase):
         def launch(env,args):
             self.assertNotIn('wait_seconds',args)
             return tutorial.message(dict(job=self.root.name,status='running'))
-        for profile in ('doubao-flash','kimi-flash','flash'):
+        for profile in ('doubao-flash','minimax-m4','kimi-flash','flash'):
             with patch.dict(os.environ,FRAME_TOOL_PROFILE=profile):
                 res=host255.dispatch(self.env,{},launch,book.read,gate.result)
                 self.assertEqual(json.loads(res['content'][0]['text'])['status'],'observed')

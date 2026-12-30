@@ -1,4 +1,4 @@
-# 帧序 1.3.9 双平台安装与验收
+# 帧序 1.9.10 双平台安装与验收
 
 本包包含 Windows x64 和 macOS Apple Silicon 组件。Mac 版已在 Windows 上核对 Mach-O 架构、动态库导出及模拟 Darwin 分支的 MCP 参数，尚未在 Mac 上执行。Intel Mac 没有预编译件，源码编译路径未经实机验证。
 

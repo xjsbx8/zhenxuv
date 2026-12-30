@@ -9,6 +9,12 @@ class Reject(ValueError):
     """Keep the original shot when evidence is insufficient."""
 
 
+class MultipleRegions(Reject):
+    """More than one independently moving candidate before contact verification."""
+
+class BrokenAnchor(Reject):
+    """One side did not reach the observed frame."""
+
 class Reconsider(Reject):
     """Recoverable uncertainty only. Safety, identity loss and user locks stay final."""
 

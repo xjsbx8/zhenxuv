@@ -8,11 +8,11 @@ def check(ok,why):
 def main():
     import host,live_media as lm,motion,voice,cv2 as cv,numpy as np,av
     result={'platform':sys.platform,'av':av.__version__}
-    for profile in ('core','flash','kimi-flash','full'):
+    for profile in ('core','flash','minimax-m4','kimi-flash','full'):
         requests=[dict(jsonrpc='2.0',id=1,method='initialize',params=dict(protocolVersion='2024-11-05',capabilities={},clientInfo=dict(name='verify',version='1'))),dict(jsonrpc='2.0',method='notifications/initialized'),dict(jsonrpc='2.0',id=2,method='tools/list',params={})]
         proc=sp.run([sys.executable,'-B','-u',ROOT/'agent.py'],cwd=ROOT,input=''.join(json.dumps(v)+'\n' for v in requests),capture_output=True,encoding='utf8',env=dict(os.environ,FRAME_TOOL_PROFILE=profile),check=True,timeout=45)
         init,tools=[json.loads(line)['result'] for line in proc.stdout.splitlines()]
-        check(init['serverInfo']['version']=='1.3.9','MCP version')
+        check(init['serverInfo']['version']=='1.9.10','MCP version')
         schema={k['name']:k['inputSchema'] for k in tools['tools']}
         check('frame_flash' in schema,'frame_flash')
         result[profile]=[len(schema),hashlib.sha256(json.dumps(schema,sort_keys=True).encode()).hexdigest()]

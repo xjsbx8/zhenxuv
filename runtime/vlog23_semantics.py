@@ -22,6 +22,7 @@ def rank(root,cards,brief,context=None):
         queries[1]=angle['viewer']+' '+brief['tension']
         queries[2]=brief.get('anchor') or brief['turn']
         queries[3]=angle['ending']+' '+brief['ending']
+    if brief.get('decision263'):queries[0]=brief['decision263']['selected']['topic']
     try:vision=Vision([(s,)for s in queries])
     except (ImportError,ValueError,FileNotFoundError) as exc:
         return dict(mode='agent_only',reason=str(exc)[:180])

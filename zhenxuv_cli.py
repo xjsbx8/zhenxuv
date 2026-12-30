@@ -21,8 +21,10 @@ def request(arg):
     if path.suffix.lower()!='.json' or not path.is_file() or path.stat().st_size>2_000_000:
         raise ValueError('请指定本机任务 JSON 文件，或使用 check、help、catalog')
     a=loads(path.read_text('utf-8-sig'))
-    if not isinstance(a,dict) or a.get('action') not in ('vlog','route','create','audit','capabilities','catalog'):
-        raise ValueError('仅支持 frame_flow 的 vlog、route、create、audit、capabilities、catalog')
+    if isinstance(a,dict) and 'action' not in a and 'user_request' in a:
+        a['action']='auto'
+    if not isinstance(a,dict) or a.get('action') not in ('auto','vlog','route','create','audit','capabilities','catalog'):
+        raise ValueError('仅支持 frame_flow 的 auto、vlog、route、create、audit、capabilities、catalog')
     if 'tool' in a and a['action']!='catalog':
         raise ValueError('本地入口只调度标准流程，不支持自定义 tool')
     if isinstance(a.get('args_json'),dict):
@@ -66,7 +68,17 @@ def unpack(content,base):
     return out
 
 def main(arg):
-    out=unpack(call(request(arg)),ROOT/'Projects'/'LocalReviews')
+    import time
+    began=time.monotonic()
+    os.environ['ZHENXUV_CLI_START27']=str(time.time())
+    sys.path.insert(0,str(ROOT/'runtime'))
+    import bridge27
+    params=request(arg)
+    def send(a):return unpack(call(a),ROOT/'Projects'/'LocalReviews')
+    out=send(params)
+    if params.get('wait_seconds')!=0:
+        out=bridge27.until_decision(out,ROOT/'Projects'/'Vlog23',send,max(0,110-(time.monotonic()-began)))
+    out=bridge27.compact_result(out)
     if arg=='check':
         if (out.get('software_version')!=(ROOT/'VERSION').read_text('utf8').strip()
             or 'script' not in out.get('vlog23',{}).get('phases',[])):raise RuntimeError('帧序版本或定稿能力未通过验证')

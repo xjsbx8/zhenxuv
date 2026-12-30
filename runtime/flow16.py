@@ -8,8 +8,8 @@ def install(e):
     box=e.obj(dict.fromkeys(('x','y','w','h','start','end'),e.N),['x','y','w','h','start','end'])
     e.tool('dedup','默认关闭。仅本轮用户明确要求视频去重才传 enabled=true 和原话 user_request。source 绝对路径，image 指定图片默认叠加 1%，sample=true 低运动随机抽帧补帧。pip 为归一化矩形及起止秒。仅导出副本。',
            dict(source=e.S,image=e.S,enabled=e.B,user_request=e.S,opacity=e.N,sample=e.B,seed=e.I,pip=box),['enabled','user_request','source'])
-    e.tool('flow',creative21.GUIDE+' capabilities 查原生动作与条件，audit 加正式 job 核对成片哈希、逐镜变化帧和复审。catalog 查看分组或传 tool 查参数。plan 预检，run 连续单帧取证与只读查询并行，写操作按序执行 steps（args_json 是参数对象的 JSON 字符串），status 用 job 查进度。看图/阻断即停。去重仅用户本次明确要求时作为末步，source 可用 @render 取紧邻的 frame_render 结果。',
-           dict(action=e.enum('catalog','plan','run','status','route','create','capabilities','audit','vlog'),tool=e.S,job=e.S,phase=e.S,args_json=e.S,speakers=e.array_of(e.S),screens=e.array_of(e.S),skill_path=e.S,reference=e.S,scene=e.enum('auto','off','ecommerce','vlog'),user_request=e.S,approved=e.B,wait_seconds=e.I,steps=e.array_of(e.obj(dict(tool=e.S,args_json=e.S),['tool']))),['action'])
+    e.tool('flow','M27 Vlog 直接 auto 传原话和附件，按 submit27 批量核图，等待用原 job，不查源码、不另装。'+creative21.GUIDE+' capabilities 查原生动作与条件，audit 加正式 job 核对成片哈希、逐镜变化帧和复审。catalog 查看分组或传 tool 查参数。plan 预检，run 连续单帧取证与只读查询并行，写操作按序执行 steps（args_json 是参数对象的 JSON 字符串），status 用 job 查进度。看图/阻断即停。去重仅用户本次明确要求时作为末步，source 可用 @render 取紧邻的 frame_render 结果。',
+           dict(action=e.enum('auto','catalog','plan','run','status','route','create','capabilities','audit','vlog'),tool=e.S,job=e.S,phase=e.S,args_json=e.S,speakers=e.array_of(e.S),screens=e.array_of(e.S),skill_path=e.S,reference=e.S,scene=e.enum('auto','off','ecommerce','vlog'),user_request=e.S,approved=e.B,wait_seconds=e.I,steps=e.array_of(e.obj(dict(tool=e.S,args_json=e.S),['tool']))),['action'])
 
 def check(e,steps):
     if not 1<=len(steps)<=12:raise ValueError('一次 1–12 步')
@@ -50,15 +50,18 @@ def session(e):
     return [e.STORE.key,e.STORE.version] if e.STORE else None
 
 def command(e,a):
+    import intent26
     op=a['action']
+    if op=='auto' or intent26.initial(a):
+        return intent26.route(e,a)
     if a.get('scene')=='vlog':
         if op=='capabilities' and set(a)=={'action','scene'}:
             import host255
             return host255.compact(creative21.capabilities(e))
         if op=='route':
             return dict(executed=False,workflow21=dict(version=creative21.choice25.VERSION,tool='frame_flow',action='vlog',
-                phase=a.get('phase','observe'),skill='定稿多句字幕可省略，开放创作附编导 Skill',scope='explicit_files_only',sfx=False,
-                next='直接提交本次指定原片，帧序按旋转标记取景，无需预先转码。多句字幕定稿看图后用 script，开放创作用 discover。'))
+                phase=a.get('phase','observe'),skill='定稿多句字幕可省略，开放创作可直接传原话',scope='explicit_files_only',sfx=False,
+                next='直接提交本次指定原片，帧序按旋转标记取景，无需预先转码。多句字幕定稿看图后用 script，无附件用 auto 看图后 compose，有编导附件再用 discover。'))
         if op not in ('create','vlog'):raise ValueError('本模式请用 action=vlog')
         a=dict(a);a.pop('scene');a['action']=op='vlog'
     if op=='vlog':

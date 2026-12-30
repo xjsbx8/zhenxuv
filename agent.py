@@ -1,4 +1,4 @@
-"""zhenxuv 1.3.9 — a stdio MCP editor with an optional interactive monitor."""
+"""zhenxuv 1.9.10 — a stdio MCP editor with an optional interactive monitor."""
 import sys,os,threading,time,secrets,base64,webbrowser,copy,json,contextlib,traceback
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from pathlib import Path
@@ -563,15 +563,30 @@ def execute(tool,a):
         op=a['action']
         a=dict(a)
         routing={k:a.pop(k) for k in ('scene','user_request') if k in a}
+        import intent26,direct26
+        policy26=None
+        if op=='m18_observe' and routing.get('user_request','').strip() and routing.get('scene')!='off':
+            policy26=intent26.understand(dict(a,**routing))
+            if policy26['plan_only'] or policy26['limits']:
+                return dict(status='plan_only' if policy26['plan_only'] else 'needs_clarification',executed=False,intent26=policy26)
+            policy26['request']=routing['user_request']
         template=None
         if op in ('scan','prepare','m18_observe') and not a.get('skill_path'):
             template=commerce.select(routing)
             if template:a['skill_path']=str(commerce.BUNDLE)
+            elif policy26:
+                direct26.profile()
+                a['skill_path']=str(direct26.NATIVE)
+                policy26['native']=True
         if op in ('direct','patch','finish','revise','resume','m18_preview','m18_perform'):
             previous=PROJECTS/'Flash'/flash.clean_id(a.get('job',''))
             req=render_book.read(previous/'request.json')
             if not req or not render_book.valid(previous/'request.json'):
                 raise ValueError('没有有效的原任务，请核对 job')
+            policy26=req.get('intent26')
+            if policy26 and policy26.get('native'):
+                if a.get('skill_path') or req['skill']!=direct26.DIGEST:raise ValueError('须沿用本次内置编导')
+                a['skill_path']=str(direct26.NATIVE)
             template=req.get('commerce')
             if template:
                 if routing.get('scene')=='off' or commerce.NEG.search(routing.get('user_request','')):
@@ -589,7 +604,7 @@ def execute(tool,a):
                 if row.get('purpose')=='result' and flash.re.fullmatch(
                         r'(?:正在)?(?:加载中|等待加载|空白页|黑屏|loading)[.。… ]*',row.get('seen',''),flash.re.I):
                     raise ValueError('第%d句仍在加载或没有画面，改用能看清结果的行号'%row['line'])
-        res=flash.command(ENV,a,template)
+        res=flash.command(ENV,a,template,policy26) if policy26 else flash.command(ENV,a,template)
         flash_report.log(op,res,started)
         if 'content' in res:
             item=res['content'][0]
@@ -1228,9 +1243,9 @@ def manage_tools(a):
         answer=chat_help.answer(a.get('query',''),tools)
         query=a.get('query','').lower()
         if kimi_flash.enabled and (query in ('','帮助','/help','help') or 'flash' in query or '口播' in query):
-            answer='Kimi Flash 模式下直接发素材。电商创作可用内置编导，其他自主编导请附自己的 Skill。等待时沿用同一个任务，不重复开工程。\n\n'+answer
+            answer='豆包工作紧凑模式可直接发素材。先用 frame_flow auto，等待时沿用同一个任务，不重复开工程。\n\n'+answer
         elif flash.active(CLIENT) and (query in ('','帮助','/help','help') or 'flash' in query or '口播' in query):
-            answer='电商带货可自动选用内置 Skill。其他场景在豆包工作 Flash 模式下，发送口播视频或配音、录屏和自己的编导 Skill，要求用 frame_flow create 试剪。重连后用原 job 等待，不重复开工程。返修请保留原附件。其他功能可按需展开。\n\n'+answer
+            answer='电商带货可自动选用内置 Skill。实拍与旅行可直接发送素材和需求，使用 frame_flow auto。重连后用原 job 等待，不重复开工程。返修请保留原附件。其他功能可按需展开。\n\n'+answer
         if any(x in query for x in ('偏好','记住','审美','反馈','记忆')):answer='说「仅这条」只改当前剪辑。说「以后都这样」可用 frame_taste 记住。支持查看、建议、撤销上次保存和忘记。\n'+answer
         return {'content':[{'type':'text','text':answer}]}
     grp=a.get('group','all')
@@ -1245,6 +1260,7 @@ def manage_tools(a):
         except Exception:pass
     return dict(
         profile='full' if len(ACTIVE_GROUPS)==len(TOOL_GROUPS) else (kimi_flash.PROFILE if kimi_flash.enabled else 'flash' if flash.active(CLIENT) else 'core'),
+        model_adapter=kimi_flash.summary(),
         visible_count=len(visible_tools()),
         total_count=len(tools),
         active_groups=sorted(ACTIVE_GROUPS),
@@ -1472,7 +1488,8 @@ def serve():
                 ins+=' '+commerce.GUIDE
                 if kimi_flash.enabled and not full_mode:ins=kimi_flash.GUIDE
                 ins=flow16.creative21.GUIDE+' '+ins+' '+flash.decisions175.GUIDE
-                result={'protocolVersion':v if v in ['2025-11-25','2025-06-18','2025-03-26','2024-11-05'] else '2025-06-18','serverInfo':{'name':'zhenxuv','version':'1.3.9'},'capabilities':{'tools':{'listChanged':True}},'instructions':ins}
+                if not full_mode and kimi_flash.adapter==kimi_flash.PREFERRED:ins=kimi_flash.M4_GUIDE
+                result={'protocolVersion':v if v in ['2025-11-25','2025-06-18','2025-03-26','2024-11-05'] else '2025-06-18','serverInfo':{'name':'zhenxuv','version':'1.9.10'},'capabilities':{'tools':{'listChanged':True}},'instructions':ins}
             elif method=='tools/list':result={'tools':visible_tools()}
             elif method=='ping':result={}
             elif method=='tools/call':

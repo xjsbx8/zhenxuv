@@ -7,7 +7,7 @@ import kimi_flash, decisions175
 import render_book as book
 from media_color import write as _atomic_write, sha256
 
-GUIDE=('实拍、口播配录屏优先 frame_flow create。指定快剪或历史补录用 scan → direct。电商创作 scan 传 user_request 自动选内置 Skill，后续省略 skill_path。其余任务 scan 传用户上传的 skill_path、speakers 和可选 screens。仅在用户明确授权本次捕风历史检索和补录时，scan 可同时传 auto_history=true、approved=true 和 history_root 安装目录。按缺镜自动取证，无需另外 history 或重扫。'
+GUIDE=('用户一句话剪辑优先 frame_flow auto，本轮附件由宿主传递。指定快剪或历史补录用 scan → direct。电商创作 scan 传 user_request 自动选内置 Skill，后续省略 skill_path。其余任务 scan 传用户上传的 skill_path、speakers 和可选 screens。仅在用户明确授权本次捕风历史检索和补录时，scan 可同时传 auto_history=true、approved=true 和 history_root 安装目录。按缺镜自动取证，无需另外 history 或重扫。'
        'indexed 先看图、lines、gaps 与 Skill，再 direct 传 job、原 skill_path、approved=true、citations、rationale、brief_json。禁止猜测证据，缺画面保留真人。review 直接检查审片图、auto_review、corrections 并交付，不再渲染。'
        'running 只 wait 同一 job，勿新建、写脚本、开网页。历史改动用 correction_job，局部返修 patch。手动补录 record 须明确授权区域。兼容旧 prepare → finish，prepared 需先看图。')
 if sys.platform=='darwin':
@@ -20,7 +20,7 @@ def install(e):
         rect=arr(e.N),chain20=S,origin=S,source_ms=e.I,label=S,context=S),['id','source','digest','subject','aspect','role','seen','privacy','visible'])
     proof=e.obj(dict(source=S,object_id=S,rect=arr(e.N),highlight=arr(e.N)),['source','object_id'])
     m18_shot=e.obj(dict(focus20=S,question20=S,action20=e.obj(dict(take=S,kind=S,source_ms=e.I),['take','kind','source_ms']),presentation=e.enum("auto","classic"),proof19=arr(proof),heading19=arr(S),take=S,first=e.I,last=e.I,demo=e.I,reason=e.I,seen=S,why=S,captions=arr(S),actions=arr(S),keyword=S,sub_keyword=S,group_keyword=S,emotion=S,anchor=S,intent=S,evidence_take=S,auto_direct=e.B,enable_sfx=e.B,easing=S,outline_style=e.enum('solid','glow','dashed'),layers_json=S,focus=e.enum('still','action','isolate','compose')),['take','first','last','demo','reason','seen','why','captions'])
-    e.tool('flash','M20 先核对来源，预审将图片事实登记在 objects20，可选 quote 绑定唯一原话，由系统根据关系选画面，proof19 用 source 与 object_id 引用，跨镜过程按不同原话共用 chain20，严禁按导入顺序猜测。m18_preview 的 brief 可传 presentation=classic 回旧版，evidence 数组用 quote 唯一原话绑定 proof19，可选 heading19；三图按原图、过程、结果，先看图再绑定。m18_observe 可同时传入 screens 内的操作录屏与 JPG/PNG，录屏仅展示有证据的变化，须核对前中后帧。shots 可选 proof19 数组，每项 source 为 P01 等编号，rect 原图归一化 xywh，highlight 相对 rect，双图按顺序对比。heading19 为证据镜头的一至两行短标题。自动编导，m18_preview 省略 shots 即可，brief.corrections 可选校字，核准后 m18_perform 也省略 shots。手动模式支持自动跟手和分层。只交 intent、anchor、keyword 时自动编排，demonstrate 可用 evidence_take 关联同组无口播实拍，自动选择画面入点。reaction 保留原景，不加音效。M18 场景化多图层创作流：m18_observe(传 speakers、可选 reference、电商 user_request 或 skill_path) → m18_preview(传 job、shots 语义动作组合，免手算坐标生成局部关键帧与遮挡审美校验) → m18_perform(传 job、shots、approved=true 唯一正式渲染并生成 1.3.9 多图层独立工程)。专业剪辑用 editor + 成片 job，用户要求打开时 show=true，editor_diff 读取手工变更。'+decisions175.GUIDE+GUIDE+' 自定义编导返修和续接都要原附件。重测传 fresh=true。scan、direct、wait 默认最多等 24 秒。',dict(
+    e.tool('flash','M20 先核对来源，预审将图片事实登记在 objects20，可选 quote 绑定唯一原话，由系统根据关系选画面，proof19 用 source 与 object_id 引用，跨镜过程按不同原话共用 chain20，严禁按导入顺序猜测。m18_preview 的 brief 可传 presentation=classic 回旧版，evidence 数组用 quote 唯一原话绑定 proof19，可选 heading19；三图按原图、过程、结果，先看图再绑定。m18_observe 可同时传入 screens 内的操作录屏与 JPG/PNG，录屏仅展示有证据的变化，须核对前中后帧。shots 可选 proof19 数组，每项 source 为 P01 等编号，rect 原图归一化 xywh，highlight 相对 rect，双图按顺序对比。heading19 为证据镜头的一至两行短标题。自动编导，m18_preview 省略 shots 即可，brief.corrections 可选校字，核准后 m18_perform 也省略 shots。手动模式支持自动跟手和分层。只交 intent、anchor、keyword 时自动编排，demonstrate 可用 evidence_take 关联同组无口播实拍，自动选择画面入点。reaction 保留原景，不加音效。M18 场景化多图层创作流：m18_observe(传 speakers、可选 reference、电商 user_request 或 skill_path) → m18_preview(传 job、shots 语义动作组合，免手算坐标生成局部关键帧与遮挡审美校验) → m18_perform(传 job、shots、approved=true 唯一正式渲染并生成 1.9.10 多图层独立工程)。专业剪辑用 editor + 成片 job，用户要求打开时 show=true，editor_diff 读取手工变更。'+decisions175.GUIDE+GUIDE+' 自定义编导返修和续接都要原附件。重测传 fresh=true。scan、direct、wait 默认最多等 24 秒。',dict(
         objects20=arr(object20),shots=arr(m18_shot),remember=e.B,brief={'type':'object','description':'直接提交分镜对象，和 brief_json 二选一。order 为口播ID数组，picks 为候选ID和事实对数组，views 为精细画面。'},correction_job=S,brief_json=S,patch_json=S,approved=e.B,music_path=S,auto_history=e.B,history_root=S,capture_window=S,capture_seconds=e.I,capture_rect=arr(e.I),show=e.B,action=e.enum('m18_observe','m18_preview','m18_perform','editor','editor_diff','history','record','scan','direct','patch','prepare','wait','finish','revise','status','resume'),job=S,speakers=arr(S),screens=arr(S),
         skill_path=S,reference=S,actor_mode=e.enum('auto','off'),quality=e.enum('final','preview'),
         matches=arr(match),citations=arr(S),rationale=S,preserve_opening=e.B,drop_lines=arr(e.I),
@@ -275,7 +275,7 @@ def _check_replay(req, revision):
             raise ValueError('原片、参考或音乐已变化，需要重新观察或预审')
 
 
-def command(env,a,template=None):
+def command(env,a,template=None,policy26=None):
     import secrets
     base=env.PROJECTS/'Flash'
     base.mkdir(exist_ok=True)
@@ -310,6 +310,8 @@ def command(env,a,template=None):
     else:
         params,inputs=request(env,a,base)
         req=dict(params=params,inputs=inputs,skill=sha256(a['skill_path']),version=env.RENDER_REV)
+        if policy26 and op.startswith('m18_'):
+            req['intent26']=policy26
         if template:
             if req['skill']!=commerce.DIGEST:raise ValueError('内置电商包校验失败')
             req['commerce']=template
@@ -398,6 +400,7 @@ def worker(root,options):
         params=dict(req['params'],skill_path=options['skill_path'])
         if params['action'] in ('m18_observe','m18_preview','m18_perform'):
             import flash18
+            if req.get('intent26'):params['intent26']=req['intent26']
             data,pictures=flash18.execute(env,params,root,progress)
             annotate(data)
             creative21.record(data,params,root)

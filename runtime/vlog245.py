@@ -157,7 +157,9 @@ def direct(plan,cards,brief,root,read,angle,tracker=None):
     direction=vlog248.assess(plan,notes,plates,subjects,cards)
     plan['direction']=direction
     motion=[];used=set();recalled=set()
-    voice=angle.get('voice',{})
+    import recover265,direct26
+    adaptive=recover265.enabled(plan)
+    voice=recover265.wording(plan,angle.get('voice',{}))
     audit={}
     active=[s for s in shots if 'motion' in s]
     def fetch(s):
@@ -212,6 +214,9 @@ def direct(plan,cards,brief,root,read,angle,tracker=None):
         word=phrase(plan,s,voice) if not accents and s['role'] in ('hook','pivot') else None
         options=choice25.candidates(s,v,n,intent,word)
         load=choice25.fatigue(s,active,plan['arc'],plan['bpm'])
+        if plan.get('intent26'):
+            import direct26
+            options=direct26.options(s,plan,options,load)
         r.update(candidates=options+['hold'],attention_load=load,demand=intent['demand'])
         if load and load+.75>intent['demand']:
             r['reason']='附近的视觉重点仍在占用注意力，保留实拍'
@@ -221,26 +226,36 @@ def direct(plan,cards,brief,root,read,angle,tracker=None):
             if 'exchange' in options or 'space' in options:
                 if 'exchange' in options:
                     eligible_plates=[p for p in plates if p['id'] not in used]
-                    results=dyn.plan_changes(dict(plan),cards,dict(observations=[n]+eligible_plates),root,read,tracker)
+                    fallback={}
+                    results=dyn.plan_changes(dict(plan,fallback265=fallback),cards,dict(observations=[n]+eligible_plates),root,read,tracker)
                     motion.extend(results)
                     if results and results[0].get('trials253'):
                         r['trials253']=list(results[0]['trials253'])
                     if results and results[0]['status']=='plain':
                         r['declined']=results[0]['reason']
                         r['reason']=r['declined']
-                        if 'space' not in options or not results[0].get('eligible_reframe'):continue
+                        if not adaptive and ('space' not in options or not results[0].get('eligible_reframe')):continue
+                        if adaptive:
+                            if not results[0].get('eligible_reframe'):
+                                options=[opt for opt in options if opt!='space']
+                            if 'detail' in direct26.options(s,plan,['detail'],load):
+                                effect=fallback.get(k)
+                            if effect:
+                                r.setdefault('trials253',[]).append(dict(strategy='local_focus',trigger=r['declined'],
+                                    accepted=True,committed=True,reason=effect['reason']))
                     if 'motion' in s:
                         used.update(z['id'] for z in s['motion']['layers'])
                         r.update(method='exchange',reason=intent.get('intent','动作串联不同环境'))
                         active.append(s)
                         continue
-                if 'space' in options:effect=album(s,shots[:ix],notes,cards,plan,fetch)
-                if 'declined' in r:
+                tried_space=not effect and 'space' in options
+                if tried_space:effect=album(s,shots[:ix],notes,cards,plan,fetch)
+                if 'declined' in r and tried_space:
                     r.setdefault('trials253',[]).append(dict(strategy='space_reframe',trigger=r['declined'],
                         accepted=bool(effect),committed=bool(effect),
                         reason=effect['reason'] if effect else '缺少有意义且可见的前文呼应'))
-                    if not effect:continue
-                if effect:recalled.update(effect['rig']['ids'][:-1])
+                    if not effect and not adaptive:continue
+                if effect and effect['method']=='space':recalled.update(effect['rig']['ids'][:-1])
             elif 'detail' in options:
                 frames=fetch(s)
                 if n.get('motion') and v.get('point') and not n['motion'].get('point'):
@@ -259,12 +274,16 @@ def direct(plan,cards,brief,root,read,angle,tracker=None):
                         effect['stabilizer']=policy
         except track.Reject as err:
             r['reason']=str(err)
-            continue
+            if not adaptive or 'accent' not in options:continue
+            effect=None
         except (OSError,RuntimeError,ValueError,ImportError,cv.error) as err:
             r['reason']='视觉依据不可用 '+type(err).__name__
             continue
         if effect is None and 'accent' in options:
             effect=dict(method='accent',reason='只强调已选文案中的转折词',**word)
+            if adaptive:
+                r.setdefault('trials253',[]).append(dict(strategy='semantic_accent',trigger=r.get('declined') or r['reason'],
+                    accepted=True,committed=True,reason=effect['reason']))
             accents+=1
         if not effect:
             r['reason']=r.get('declined') or r.get('recheck') or '缺少可靠动作、关联画面或足够展示时间'

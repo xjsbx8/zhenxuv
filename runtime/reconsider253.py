@@ -82,7 +82,7 @@ def pair(frames,peak):
     return masks,action
 
 
-def agree(frames,peak,spec):
+def agree(frames,peak,spec,locate=None):
     """Independent points before and after an action must track back to the same pixels."""
     import vlog248
     left=max(0,peak-18);right=min(len(frames),peak+19)
@@ -92,9 +92,9 @@ def agree(frames,peak,spec):
     # No inherited coordinates at a different instant.
     free={k:v for k,v in spec.items() if k!='point'}
     for anchor in (p-3,p+3):
-        found=vlog248.locate(chunk,anchor,free)
+        found=(locate or vlog248.locate)(chunk,anchor,free)
         masks,action=track.trace(chunk,anchor,found)
-        if any(m is None for m in masks[p-3:p+4]):raise track.Reject('前后追踪未穿过原证据帧')
+        if any(m is None for m in masks[p-3:p+4]):raise track.BrokenAnchor('前后追踪未穿过原证据帧')
         result.append((masks,action))
     (ma,ea),(mb,eb)=result
     common=[None]*len(frames)
@@ -112,7 +112,7 @@ def agree(frames,peak,spec):
 
 
 def window(frames,peak,a,tracker,shot,plan,left,reason):
-    import vlog248,vlog23_motion as dyn
+    import vlog248,vlog23_motion as dyn,recover265
     local_peak=peak-left
     grouped=group_requested(a,shot['beat'])
     def complete(local,values):
@@ -121,7 +121,7 @@ def window(frames,peak,a,tracker,shot,plan,left,reason):
         try:
             lo,hi=dyn.window(masks,energy,shot,plan,peak)
         except track.Reject:
-            if not plan.get('script254') or masks[peak] is None:raise
+            if not (plan.get('script254') or recover265.enabled(plan)) or masks[peak] is None:raise
             # Test a different band only on auto-laid-out text. Never move the evidence frame.
             cap=next((c for c in plan['captions'] if c[0]<=shot['at']+peak<c[1]),None)
             if not cap:raise
@@ -143,7 +143,12 @@ def window(frames,peak,a,tracker,shot,plan,left,reason):
         reason['location']='agent' if 'point' in a else 'flow'
         if grouped:raise track.Reconsider('单目标无法代表已观察到的共同动作')
         return complete(*tracker(frames,local_peak,spec))
-    except track.Reconsider as err:
+    except (track.Reconsider,track.MultipleRegions) as err:
+        adaptive=(recover265.enabled(plan) and tracker is track.trace and not grouped
+                  and a['safe'] and shot['beat']['pressure']>=2)
+        if isinstance(err,track.MultipleRegions) and not (adaptive and a['kind']=='held'):raise
+        if adaptive and (a['kind']=='person' or isinstance(err,track.MultipleRegions)):
+            return recover265.retry(frames,local_peak,spec,complete,reason)
         if (tracker is not track.trace or shot['beat']['pressure']<2 or not a['safe']
             or (a['kind']=='person' and not grouped)):raise
         trial=dict(trigger=str(err),strategy='co_motion' if grouped else 'bidirectional',accepted=False)
@@ -154,6 +159,9 @@ def window(frames,peak,a,tracker,shot,plan,left,reason):
             result=complete(local,values)
         except track.Reject as rejected:
             trial['reason']=str(rejected)
+            if adaptive and (isinstance(rejected,(track.Reconsider,track.BrokenAnchor)) or
+                             isinstance(rejected,track.MultipleRegions) and a['kind']=='held'):
+                return recover265.retry(frames,local_peak,spec,complete,reason)
             raise
         except (OSError,ImportError,RuntimeError,ValueError,cv.error) as err:
             trial['reason']='复核不可用 '+type(err).__name__
@@ -169,6 +177,11 @@ def place(pool,plan,cards,brief,read,masks,energy,shot,kind,lo,hi,reason,source=
     from vlog23_story import POINT
     samples={v['id']:v['beat']['sample'] for v in brief['observations'] if v['id'] in pool}
     bounds=dyn.schedule(lo,hi,energy,shot,plan,len(pool))
+    def review_cuts(cuts):
+        if not plan.get('engine27'):return cuts
+        import audit27
+        return audit27.retime(cuts,source,masks,reason)
+    bounds=review_cuts(bounds)
     slots=list(zip(bounds,bounds[1:]))
     previous=[l for s in plan['shots'] for l in (s.get('motion') or {}).get('layers',[])]
     previous.extend(s['tail258'] for s in plan['shots'] if s.get('tail258'))
@@ -199,11 +212,15 @@ def place(pool,plan,cards,brief,read,masks,energy,shot,kind,lo,hi,reason,source=
         value=None
         for delta in (0,-.4,.4):
             if delta:
-                if source is None or kind!='person' or len(shifts)>=3 or key in shifts:break
+                import recover265
+                adaptive=recover265.enabled(plan)
+                token=(key,delta) if adaptive else key
+                if source is None or (kind!='person' and not adaptive) or len(shifts)>= (6 if adaptive else 3):break
+                if token in shifts:continue
                 if not c['start']<=t+delta<=c['end']-(size+1)/30:continue
-                shifts.add(key)
+                shifts.add(token)
                 layer=dict(layer,start=t+delta)
-                if not disjoint(layer,previous):break
+                if not disjoint(layer,previous):continue
             if source is not None and kind=='person' and review.obstacle(details[key]):
                 reason['review258'].setdefault('excluded',{})[key]='缺少可核实的落脚面'
                 break
@@ -258,7 +275,7 @@ def place(pool,plan,cards,brief,read,masks,energy,shot,kind,lo,hi,reason,source=
                 if found:return found
     for count in dict.fromkeys([len(slots),2]):
         if count<2:continue
-        cuts=dyn.schedule(lo,hi,energy,shot,plan,count)
+        cuts=review_cuts(dyn.schedule(lo,hi,energy,shot,plan,count))
         if len(cuts)<3:continue
         found=assign(list(zip(cuts,cuts[1:])),[])
         if found:

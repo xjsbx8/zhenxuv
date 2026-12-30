@@ -5,9 +5,10 @@ from pathlib import Path
 import choice25
 
 import host255
-VLOG_GUIDE = host255.HELP + ('开放选题、无口播情绪 Vlog 用 frame_flow(action="vlog",phase="observe",speakers=仅用户本次明确指定文件,user_request=原选题,skill_path=本次上传编导附件)。'
+VLOG_GUIDE = host255.HELP + ('用户提供自定义编导附件时，无口播情绪 Vlog 可用 frame_flow(action="vlog",phase="observe",speakers=仅用户本次明确指定文件,user_request=原选题,skill_path=本次上传编导附件)。'
               '此时用 discover 按前后可见事实跨品类发现切入点，再 ideas 比较观众可参与的经历与情绪收获，可留白，respond 采纳本次个人补充或跳过（skip 不传 user_request），随后 compose。仅用真实反馈，feedback 核对后单独确认才 learn，禁止编造评论。禁止自行搜索素材、读旧项目或代用户同意。素材不足优先缩短，补充须先 phase=ask 传 job 和 args_json 的 directory、need，向用户原样提问，本次明确同意后才 expand。running 用 action=vlog phase=status 传原 job。')
-GUIDE = VLOG_GUIDE + choice25.GUIDE + ('沿用 M21.8 入口，新剪辑从 frame_flow(action="create",speakers=[...],screens=可选,reference=可选,'
+import intent26
+GUIDE = intent26.GUIDE + VLOG_GUIDE + choice25.GUIDE + ('沿用 M21.8 入口，新剪辑从 frame_flow(action="create",speakers=[...],screens=可选,reference=可选,'
          'skill_path=本次附件或电商 user_request) 开始。只看选择用 route。实拍与录屏、图片可混投，自动匹配操作并多层预审。'
          '返回 running 仅 create 加 job 等待。核对后 create 加 job、phase 和原附件续接。'
          'm18_indexed 用 m18_preview，按需用 brief.choices21 的 actions 数组在原句上组合兼容动作，录屏可用 brief.screens212 复核，核图通过才 m18_perform 加 approved=true。'
@@ -114,6 +115,10 @@ def resolve(e,a):
 
 def dispatch(e,a):
     plan,p=resolve(e,a)
+    if intent26.initial(a):
+        plan['intent26']=intent26.understand(a)
+        if plan['phase']=='m18_observe' and plan.get('skill')=='required':
+            plan['skill']='native'
     if a['action']=='route':return dict(executed=False,workflow21=plan)
     res=e._call_serial(plan['tool'],p)
     if res.get('isError'):return res
@@ -203,7 +208,9 @@ def usage(events,scope):
 
 def capabilities(e):
     from catalog21 import ACTION_CATALOG
-    return dict(version=choice25.VERSION,software_version=(Path(__file__).resolve().parents[1]/'VERSION').read_text('utf8').strip(),
+    return dict(natural26=dict(version=intent26.VERSION,action='auto',sfx=False,scope='explicit_files_only',
+                     engines=['vlog','m18_observe','commerce'],guide=intent26.GUIDE),
+                version=choice25.VERSION,software_version=(Path(__file__).resolve().parents[1]/'VERSION').read_text('utf8').strip(),
                 workflow_schema='M21.8',actions=ACTION_CATALOG,
                 choice25=dict(scope=['vlog','auto_composition'],sfx=False,
                     design=['negative_space','adaptive_ink','caption_contrast'],review=['visual_review','choice25','trials253','visual218'],

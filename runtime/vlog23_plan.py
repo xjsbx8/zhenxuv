@@ -16,7 +16,12 @@ def wrap(s):
     return [s[:j].strip(),s[j:].strip()]
 
 def compose(req,cards,brief):
-    import vlog23_dialogue
+    import vlog23_dialogue,direct26
+    policy=req.get('intent26')
+    decision=None
+    if policy and policy.get('discover263') and 'decision263' in brief:
+        brief=brief.copy()
+        decision=brief.pop('decision263')
     ctx=req.get('dialogue')
     anchor=brief.get('anchor','')
     brief=vlog23_dialogue.bind(req,brief)
@@ -86,6 +91,7 @@ def compose(req,cards,brief):
             terms=vlog23_dialogue.words(anchor)
             visible=vlog23_dialogue.words(v['seen'])
             score+=.32*len(terms&visible)/max(1,len(terms))
+        if policy:score+=direct26.score(dict(v,card=c),policy)
         pool[role].append(dict(v,line=line,n=n,pace=pace,start=start,score=score,card=c,lead=lead,tail=tail))
     if any(not pool[r] for r in ('hook','pivot','close')):raise ValueError('缺少足长的开场、转折或收尾证据，请缩短字幕或更换候选')
     # Beam search over distinct sources, ordered callbacks, breathing room and image changes.
@@ -117,7 +123,7 @@ def compose(req,cards,brief):
                 options.append((score,path+[x],total+x['n']))
         beam=sorted(options,key=lambda y:(-y[0],tuple(r['id'] for r in y[1])))[:64]
     if not beam:raise ValueError('缺少可顺接的画面，不能倒放、复用同段或虚构转折')
-    merit,seq,total=beam[0]
+    merit,seq,total=direct26.select(beam,policy)
     shots=[];captions=[];at=0
     for x in seq:
         c=x['card'];n=x['n']
@@ -142,6 +148,6 @@ def compose(req,cards,brief):
         if angle.get('participation'):
             import vlog246
             connection['participation']=vlog246.check(angle,seq)
-    return dict(transfer=angle.get('transfer'),connection=connection,topic=req['topic'],intent=intent,arc=arc,cite=brief['cite'],provided=req['provided'],shots=shots,frames=total,
+    return dict(**({'decision263':decision} if decision else {}),**({'intent26':policy} if policy else {}),transfer=angle.get('transfer'),connection=connection,topic=req['topic'],intent=intent,arc=arc,cite=brief['cite'],provided=req['provided'],shots=shots,frames=total,
                 captions=captions,bpm={'reflect':72,'release':96,'quiet':64}[arc],sfx=False,
                 story=story.report(seq,total,captions) if expressive else None,callback=story.echo(seq[0],seq[-1]))

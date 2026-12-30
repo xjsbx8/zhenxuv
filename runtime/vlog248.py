@@ -96,7 +96,7 @@ def locate(frames,peak,spec):
         _,radius,_,point=cv.minMaxLoc(dist)
         if radius>=4:centers.append(point)
     if len(centers)>1 and spec['kind']!='person':
-        raise track.Reject('多个独立运动物件，不能确定对象身份')
+        raise track.MultipleRegions('多个独立运动物件，不能确定对象身份')
     if len(centers)!=1:raise track.Reconsider('独立运动主体不唯一或不可见，保留现场')
     x,y=centers[0]
     return dict(spec,point=[(x+.5)/mask.shape[1],(y+.5)/mask.shape[0]])

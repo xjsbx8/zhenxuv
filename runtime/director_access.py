@@ -111,7 +111,7 @@ def existing_commerce(p):
     return dict(upload_id=state['session'],excerpts=[state['chunks'][i] for i in state['selected']])
 
 
-def manage(p,a):
+def manage(p,a,*,native26=False):
     op=a['action']
     if op=='auto':
         if a.get('skill_path'):raise ValueError('自定义 Skill 请用 upload 上传')
@@ -135,10 +135,16 @@ def manage(p,a):
         if commerce.worker_template and str(commerce.BUNDLE)==a['skill_path']:
             p._director_upload=bundled(p,commerce.worker_template)
         else:
-            profile,sha,docs=attachment.load(a['skill_path'])
+            if native26:
+                import direct26
+                if a['skill_path']!=str(direct26.NATIVE):raise ValueError('内置编导文件不匹配')
+                profile,sha,docs=direct26.profile()
+            else:
+                profile,sha,docs=attachment.load(a['skill_path'])
             chunks=attachment.index(docs)
             p._director_upload=dict(profile=profile,sha=sha,project=p.key,session=secrets.token_hex(16),
                                     count=len(docs),chunks=chunks,seen=set(),choice=None)
+            if native26:p._director_upload['origin']='native26'
         sync(p)
     state=getattr(p,'_director_upload',None)
     if not state:raise ValueError(LOCKED)

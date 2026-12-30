@@ -114,7 +114,7 @@ class Gateway(unittest.TestCase):
         self.assertEqual(r['workflow21']['phase'],'m18_preview')
 
     def test_stdio_profiles(self):
-        for prof in ('core','deepseek-v4.1-flash','kimi-k3.2-flash','full'):
+        for prof in ('core','minimax-m4','deepseek-v4.1-flash','kimi-k3.2-flash','full'):
             reqs=[('initialize',dict(clientInfo=dict(name='test'),capabilities={})),('tools/list',{}),
                   ('tools/call',dict(name='frame_flow',arguments=dict(action='route',speakers=['v.MOV'])))]
             body=''.join(json.dumps(dict(jsonrpc='2.0',id=i,method=m,params=p))+'\n' for i,(m,p) in enumerate(reqs,1))

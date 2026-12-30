@@ -4,7 +4,7 @@ import re,plan256
 HELP=('豆包工作用 frame_flow action=vlog。observe 的 speakers 直接传用户给的原片，帧序自动识别旋转信息并抽帧，勿自做候选片或联系表。'
       '按用户指定的多句定稿剪辑时，observe 原样传 user_request 与 speakers，'
       '无需生成 Skill 或自行转码。看图后 phase=script 一次交观察，按编号保留原句，不走选题三轮。'
-      '开放创作仍用本次编导附件和 discover。running 只用原 job 加 phase=status、wait_seconds=15。'
+      '一句话开放创作可用 auto，不需要编导附件。running 只用原 job 加 phase=status、wait_seconds=15。'
       '不要写临时脚本、改内部文件、另起服务或绕过核图。受阻时看 issues254，用原 job 更正。')
 
 def quotes(topic):
@@ -149,8 +149,11 @@ def timeline(req,cards,brief,avoid=()):
                 captions=caps,story=story.report(seq,at,caps),callback=story.echo(seq[0],seq[-1]),sfx=False)
 
 def issues(plan):
-    topic=plan['topic'];shots=plan['shots'];out=[]
-    required=exchange_requested(topic)
+    topic=plan['topic'];shots=plan['shots'];out=list(plan.get('audit27',{}).get('issues',[]))
+    if plan.get('intent26'):
+        import direct26
+        out.extend(direct26.issues(plan))
+    required=exchange_requested(topic) and 'exchange' not in plan.get('intent26',{}).get('avoid',[])
     from continuity258 import urgency
     if urgency(topic) and (required or shots[0].get('motion')):
         m=shots[0].get('motion',{})
@@ -211,6 +214,7 @@ def direct_plan(req,cards,args,root,read):
     brief=compile_script(req,cards,args)
     plan=timeline(req,cards,brief)
     def evaluate(p):
+        if req.get('engine27'):p['engine27']=req['engine27']
         selected={s['id'] for s in p['shots']}
         notes=[v for v in brief['observations'] if not v['slot'] or v['id'] in selected]
         vlog245.direct(p,cards,dict(observations=notes),root,read,{})
@@ -232,6 +236,9 @@ def direct_plan(req,cards,args,root,read):
         bad={s['slot'] for s in p['shots'] if s['slot'] in p['required256'] and not s.get('motion')}
         if urgency(p['topic']) and p['shots'][0].get('motion',{}).get('first',999)>9:bad.add(1)
         return bad
+    if req.get('engine27'):
+        import audit27
+        return audit27.alternates(plan,req,cards,brief,evaluate,failed)
     missing={s['id'] for s in plan['shots'] if s['slot'] in failed(plan)}
     for report in sorted(plan['visual_review'],key=lambda r:r['id'] not in missing):
         if not report.get('declined') and report['id'] not in missing:continue

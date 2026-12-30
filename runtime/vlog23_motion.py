@@ -190,7 +190,7 @@ def plan_changes(plan,cards,brief,root,read,tracker=None):
     if not notes:
         return []
     tracker=tracker or track.trace
-    import continuity258 as review
+    import continuity258 as review,recover265
     used=set()
     decisions=[]
     accepted=[]
@@ -224,14 +224,18 @@ def plan_changes(plan,cards,brief,root,read,tracker=None):
                 masks[lo:hi]=review.matte(frames[lo-left:hi-left],masks[lo:hi],a['kind']=='person',audit,refs)
             layers=reconsider253.place(pool,plan,cards,brief,read,masks,energy,s,a['kind'],lo,hi,reason,
                                          source=(frames,left) if tracker is track.trace else None)
-            if len(layers)<2:
+            if len(layers)<2 or layers[-1]['offset']+layers[-1]['n']<=peak:
                 reason['eligible_reframe']=True
+                if recover265.enabled(plan) and tracker is track.trace and 'fallback265' in plan:
+                    alt=recover265.local_focus(frames,masks,lo,hi,left,s,plan,root,reason)
+                    if alt:plan['fallback265'][s['id']]=alt
+                if len(layers)>=2:raise track.Reject('可用背景未覆盖动作证据')
                 raise track.Reject('背景重复、遮挡、过密或持续时间不足')
             hi=layers[-1]['offset']+layers[-1]['n']
-            if hi<=peak:
-                reason['eligible_reframe']=True
-                raise track.Reject('可用背景未覆盖动作证据')
             tail=review.lead(plan,s,lo,hi,masks,cards,layers,read,audit)
+            if tail and plan.get('engine27'):
+                import audit27
+                tail=audit27.guard_tail(s,hi,masks,frames,left,tail,audit)
             digest=save_masks(root,masks[lo:hi])
             if tail:
                 trim=tail['trim']
@@ -261,6 +265,10 @@ def plan_changes(plan,cards,brief,root,read,tracker=None):
     for item in decisions:
         for trial in item.get('trials253',[]):
             trial['committed']=trial['accepted'] and item['status']=='dynamic'
+            if trial['committed'] and trial['strategy']=='reschedule27':
+                s=next(v for v in plan['shots'] if v['id']==item['id'])
+                offsets={z['offset']+s.get('tail258',{}).get('trim',0) for z in s['motion']['layers']}
+                trial['committed']=trial['replacement'] in offsets
     plan['motion_review']=decisions
     return decisions
 

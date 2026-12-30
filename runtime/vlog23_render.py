@@ -93,12 +93,15 @@ def run(job,out,preview=False,proxy_read=None):
         if any(s.get('crop')!=expected for s in job['shots']+layers if s['take']==k):
             raise ValueError('取景与原片尺寸不一致，请重做观察')
         if mc.determine(meta['stream'])['route']!='passthrough':raise ValueError('本模式仅支持已确认 SDR 素材')
+    import audit27
+    read27=audit27.oriented(read,job.get('inverted27',[]))
     if preview:
         sheets=[]; checks=[]; visuals=[]
         for s in job['shots']:
-            samples=[f.copy() for f in (proxy_read or read)(names[s['take']],s,True)]
+            samples=[f.copy() for f in (proxy_read or read27)(names[s['take']],s,True)]
             paint.apply(samples,s,out,gallery)
-            dynamic.apply(samples,s,names,out,proxy_read or read,True)
+            dynamic.apply(samples,s,names,out,proxy_read or read27,True)
+            if 'audit27' in job:audit27.scan(s,samples,out,job['audit27'])
             if job.get('layout_engine') in ('M25.2','M25.3','M25.4','M25.6','M25.8'):
                 import design25
                 design25.vlog(job,s,samples)
@@ -176,9 +179,9 @@ def run(job,out,preview=False,proxy_read=None):
         '-color_range','tv','-c:a','aac','-b:a','224k','-movflags','+faststart',path]
     with sp.Popen(proc,stdin=sp.PIPE) as enc:
         for s in job['shots']:
-            frames=list(read(names[s['take']],s))
+            frames=list(read27(names[s['take']],s))
             paint.apply(frames,s,out,gallery)
-            dynamic.apply(frames,s,names,out,read,False)
+            dynamic.apply(frames,s,names,out,read27,False)
             # Preserve the composition approved in proof. Background changes must not
             # produce false camera movement or crop tracked subjects.
             if 'motion' in s or 'continuous_from' in s or s.get('visual',{}).get('method') in ('space','push','isolate'):

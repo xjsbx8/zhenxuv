@@ -8,10 +8,11 @@ HELP=('先用 frame_flow(action="capabilities",scene="vlog") 简查。无口播�
 
 def compact(cap):
     v=cap['vlog23']
-    return dict(version=cap['version'],software_version=cap['software_version'],
+    import bridge27,kimi_flash
+    return dict(model_adapter=kimi_flash.summary(),automation27=bridge27.capabilities(),natural26=cap.get('natural26'),version=cap['version'],software_version=cap['software_version'],
                 vlog23={k:v[k] for k in ('action','phases','scope','sfx','format')},
                 limits=dict(files=32,lines=[3,16],chars_per_line=26,request=600,observations=36),
-                next=HELP+'开放创作仍需本次编导附件。')
+                next=HELP+'一句话创作用 action=auto，附本次原片及原话，按 next255 续接。')
 
 def hint(data,action='vlog'):
     """Never synthesize approval or forward attachment contents."""
@@ -31,7 +32,7 @@ def hint(data,action='vlog'):
                 data['next255']=dict(base,phase=phase,requires_review=True,
                     requires_consent=phase in ('m18_perform','finish','direct'))
     elif status=='observed':
-        data['next255']=dict(base,phase='script' if data.get('lines') else 'discover',requires_review=True)
+        data['next255']=dict(base,phase='script' if data.get('lines') else 'compose' if data.get('format26') else 'discover',requires_review=True)
     elif status=='proof':
         if data.get('review258'):
             data['check258']='看 motion.jpg 的切点与主体特写。核对轮廓、接触面、脚部和入点。复审不通过沿用 job 改观察，缺少依据就停。'
@@ -58,7 +59,7 @@ def dispatch(env,params,dispatch_once,read,result):
         return dispatch_once(env,params)
     params=dict(params)
     import kimi_flash
-    short=kimi_flash.enabled or os.getenv('FRAME_TOOL_PROFILE','').lower() in ('doubao-flash','flash','kimi-flash')
+    short=kimi_flash.enabled or os.getenv('FRAME_TOOL_PROFILE','').lower() in ('doubao-flash','minimax-m4','flash','kimi-flash')
     seconds=params.pop('wait_seconds',15 if short else 0)
     if type(seconds)!=int:raise ValueError('wait_seconds 须为整数')
     started=time.monotonic()

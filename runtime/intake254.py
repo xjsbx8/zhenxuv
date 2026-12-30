@@ -95,7 +95,7 @@ class Replay:
         self.read=read;self.cache=OrderedDict();self.limit=limit;self.size=0;self.hits=0
     def __call__(self,src,shot,proxy=False):
         if not proxy:return self.read(src,shot,proxy)
-        key=(str(src),shot['start'],shot['speed'],shot['n'],tuple(shot.get('crop') or []))
+        key=(str(src),shot.get('id') if getattr(self.read,'rotations27',False) else None,shot['start'],shot['speed'],shot['n'],tuple(shot.get('crop') or []))
         if key in self.cache:
             self.hits+=1
             self.cache.move_to_end(key)
