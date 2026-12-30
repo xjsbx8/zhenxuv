@@ -52,8 +52,11 @@ def session(e):
 def command(e,a):
     op=a['action']
     if a.get('scene')=='vlog':
+        if op=='capabilities' and set(a)=={'action','scene'}:
+            import host255
+            return host255.compact(creative21.capabilities(e))
         if op=='route':
-            return dict(executed=False,workflow21=dict(version='M25.4',tool='frame_flow',action='vlog',
+            return dict(executed=False,workflow21=dict(version=creative21.choice25.VERSION,tool='frame_flow',action='vlog',
                 phase=a.get('phase','observe'),skill='定稿多句字幕可省略，开放创作附编导 Skill',scope='explicit_files_only',sfx=False,
                 next='直接提交本次指定原片，帧序按旋转标记取景，无需预先转码。多句字幕定稿看图后用 script，开放创作用 discover。'))
         if op not in ('create','vlog'):raise ValueError('本模式请用 action=vlog')

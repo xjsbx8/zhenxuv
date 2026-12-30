@@ -1,0 +1,68 @@
+"""Shared flow contract. Do not hold a project lock while waiting on a worker."""
+import json, os, time
+
+HELP=('先用 frame_flow(action="capabilities",scene="vlog") 简查。无口播定稿用 action=vlog phase=observe，'
+      'speakers 仅传用户指定原片，user_request 只放创作要求与逐句「字幕」。按观察图一次交 phase=script，'
+      '省略临时 Skill、转码和选题步骤。只按返回的 next255 续接同一 job，勿重开或自写客户端。'
+      '须看图核实再获用户同意导出。')
+
+def compact(cap):
+    v=cap['vlog23']
+    return dict(version=cap['version'],software_version=cap['software_version'],
+                vlog23={k:v[k] for k in ('action','phases','scope','sfx','format')},
+                limits=dict(files=32,lines=[3,16],chars_per_line=26,request=600,observations=36),
+                next=HELP+'开放创作仍需本次编导附件。')
+
+def hint(data,action='vlog'):
+    """Never synthesize approval or forward attachment contents."""
+    status=data.get('status')
+    job=data.get('job')
+    if not job:return
+    base=dict(action=action,job=job)
+    if status=='running':
+        data['next255']=dict(base,**({'phase':'status'} if action=='vlog' else {}),wait_seconds=18)
+    elif action=='create':
+        if status in ('m18_indexed','m18_preview_ready','prepared','indexed'):
+            phase={'m18_indexed':'m18_preview','m18_preview_ready':'m18_perform',
+                   'prepared':'finish','indexed':'direct'}[status]
+            if phase=='m18_perform' and not data.get('aesthetic_audit',{}).get('passed'):
+                data['next255']={'decision':'revise','reason':'先按审片结果返修'}
+            else:
+                data['next255']=dict(base,phase=phase,requires_review=True,
+                    requires_consent=phase in ('m18_perform','finish','direct'))
+    elif status=='observed':
+        data['next255']=dict(base,phase='script' if data.get('lines') else 'discover',requires_review=True)
+    elif status=='proof':
+        if data.get('issues254'):
+            data['next255']=dict(base,phase=data.get('step'),decision='revise',issues=data['issues254'])
+        else:
+            data['next255']=dict(base,phase='render',requires_review=True,requires_consent=True,
+                                 args_json=json.dumps(dict(revision=data['revision'])))
+    elif status=='revise' and data.get('draft256'):
+        data['next255']=dict(base,phase='script',decision='repair',fix256=data['draft256'])
+    elif status=='done':
+        data['next255']={'decision':'stop'}
+
+def wait(root,seconds,read,result):
+    deadline=time.monotonic()+max(0,min(20,seconds))
+    while time.monotonic()<deadline:
+        if read(root/'state.json').get('status')!='running':break
+        time.sleep(min(.2,max(0,deadline-time.monotonic())))
+    return result(root)
+
+def dispatch(env,params,dispatch_once,read,result):
+    phase=params.get('phase','observe')
+    if phase not in ('observe','expand','compose','script','render'):
+        return dispatch_once(env,params)
+    params=dict(params)
+    import kimi_flash
+    short=kimi_flash.enabled or os.getenv('FRAME_TOOL_PROFILE','').lower() in ('doubao-flash','flash','kimi-flash')
+    seconds=params.pop('wait_seconds',15 if short else 0)
+    if type(seconds)!=int:raise ValueError('wait_seconds 须为整数')
+    started=time.monotonic()
+    res=dispatch_once(env,params)
+    if seconds<=0 or not isinstance(res,dict) or not res.get('content'):return res
+    state=json.loads(res['content'][0]['text'])
+    if state.get('status')!='running':return res
+    root=env.PROJECTS/'Vlog23'/env.flash.clean_id(state['job'])
+    return wait(root,min(20,seconds)-(time.monotonic()-started),read,result)

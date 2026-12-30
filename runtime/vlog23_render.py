@@ -97,7 +97,7 @@ def run(job,out,preview=False,proxy_read=None):
             samples=[f.copy() for f in (proxy_read or read)(names[s['take']],s,True)]
             paint.apply(samples,s,out,gallery)
             dynamic.apply(samples,s,names,out,proxy_read or read,True)
-            if job.get('layout_engine') in ('M25.2','M25.3','M25.4'):
+            if job.get('layout_engine') in ('M25.2','M25.3','M25.4','M25.6'):
                 import design25
                 design25.vlog(job,s,samples)
                 for ix,cap in enumerate(job['captions']):

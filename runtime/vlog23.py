@@ -1,7 +1,7 @@
 """Project-local Vlog flow. The host supplies the user's attachments, never a search by default."""
 from pathlib import Path
 import os,time,uuid,subprocess as sp,re
-import work254,creative21,render_book as book,live_media as lm,skill_attachment as skill,flight
+import host255,plan256,work254,creative21,render_book as book,live_media as lm,skill_attachment as skill,flight
 
 import vlog23_story as story
 EXT={'.mov','.mp4','.m4v'}
@@ -91,6 +91,7 @@ def result(root):
         progress=root/'progress254.json'
         if state['step']=='observe' and book.valid(progress) and progress.stat().st_mtime>=state['start']:
             state['progress254']=book.read(progress)
+    host255.hint(state)
     images=[]
     for name in state.pop('images',[]):
         if not re.fullmatch(r'board[0-9]+[.]jpg|proof[.]jpg|visual[.]jpg|motion[.]jpg|overview[.]jpg',name) or not book.valid(root/name):
@@ -112,6 +113,9 @@ def launch(root,step):
     return result(root)
 
 def command(e,a):
+    return host255.dispatch(e,a,_once,book.read,result)
+
+def _once(e,a):
     phase=a.get('phase','observe')
     options={'observe':{'user_request','speakers','skill_path','args_json'},
         'discover':{'skill_path','job','args_json'},'feedback':{'job','args_json'},'insights':set(),
@@ -135,8 +139,10 @@ def command(e,a):
         elif work254.direct(topic) and not config.get('study_only'):
             sha=None;excerpts=[]
         else:raise ValueError('开放选题请附本次编导 Skill。逐句定稿可直接传用户原文和至少三句引号字幕')
+        if not config.get('study_only') and work254.direct(topic):
+            plan256.check_lines(topic)
         files=sources(a.get('speakers'))
-        req=dict(voice_version=1,study_only=config.get('study_only',False),topic=topic,provided=files,stamps=fingerprints(files),skill=sha,
+        req=dict(contract256=True,voice_version=1,study_only=config.get('study_only',False),topic=topic,provided=files,stamps=fingerprints(files),skill=sha,
                  excerpts=[dict(id=v['id'],text=v['text'][:490]) for v in excerpts])
         if not Path(lm.ai_python()).is_file():raise ValueError('请安装帧序 AI 环境')
         base.mkdir(parents=True,exist_ok=True)
@@ -160,9 +166,7 @@ def command(e,a):
     root=base/e.flash.clean_id(a.get('job',''))
     if not root.is_dir():raise ValueError('Vlog 任务不存在')
     if phase=='status':
-        stop=time.monotonic()+min(20,max(0,a.get('wait_seconds',15 if os.getenv('FRAME_TOOL_PROFILE')=='doubao-flash' else 1)))
-        while time.monotonic()<stop and book.read(root/'state.json').get('status')=='running':time.sleep(.25)
-        return result(root)
+        return host255.wait(root,a.get('wait_seconds',18 if os.getenv('FRAME_TOOL_PROFILE')=='doubao-flash' else 1),book.read,result)
     with e.flash.lock(root/'active.lock') as free:
         if not free:raise ValueError('正在处理此任务')
         req=checked(root/'request.json')
@@ -243,6 +247,8 @@ def command(e,a):
         if phase=='script':
             if state['status'] not in ('observed','revise','proof'):raise ValueError('须先完成观察，沿用原 job')
             script=root/'script254.json'
+            if state.get('draft256') and 'replace' in args:
+                raise ValueError('本次草稿请用 fix256 和 changes 补交，勿覆盖旧方案')
             if set(args)=={'replace'}:
                 changes=args['replace']
                 args=checked(script)
@@ -253,7 +259,13 @@ def command(e,a):
                 if len(patch)!=len(changes):raise ValueError('replace 编号重复')
                 args['observations']=[patch.get(v['id'],v) for v in args['observations']]
             cards=checked(root/'index.json')['cards']
-            work254.timeline(req,cards,work254.compile_script(req,cards,args))
+            if req.get('contract256'):
+                args=plan256.normalize(plan256.update(root,state,args,cards))
+                errors=plan256.screen(req,cards,args)
+                if errors:return plan256.pending(root,args,errors)
+                args=dict(args,observations=sorted(args['observations'],key=lambda x:x['id']))
+            else:
+                work254.timeline(req,cards,work254.compile_script(req,cards,args))
             if (state.get('step')=='script' and state['status']=='proof' and book.valid(script)
                 and checked(script)==args and req['stamps']==fingerprints(req['provided'])):
                 return result(root)

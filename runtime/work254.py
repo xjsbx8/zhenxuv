@@ -1,5 +1,5 @@
 """Doubao Work: preserve explicitly supplied copy, compile facts once, review results."""
-import re
+import re,plan256
 
 HELP=('豆包工作用 frame_flow action=vlog。observe 的 speakers 直接传用户给的原片，帧序自动识别旋转信息并抽帧，勿自做候选片或联系表。'
       '按用户指定的多句定稿剪辑时，observe 原样传 user_request 与 speakers，'
@@ -18,7 +18,7 @@ def direct(topic):
 def guide(topic):
     q=quotes(topic)
     return dict(lines={str(i):line for i,line in enumerate(q,1)},
-        next='已给出逐句文案时直接 phase=script，传原 job、已有 skill_path 和 args_json。每句用 slot 对应，备选用同 slot 不同 id。'
+        next='inventory256 的 minimum_frames 按句编号，capacity 为每个候选可用帧数，excluded 不选，below_30fps 不做换景。required_slots 优先补足动作和同组空景。已给出逐句文案时直接 phase=script，传原 job、已有 skill_path 和 args_json。每句用 slot 对应，备选用同 slot 不同 id。'
              '只用观察板里的事实，不指定切点。每条给 id、slot、seen、meaning、feeling，选填 sample、pressure、gesture、motion。'
              'slot=0 仅提供可重组空景。motion 须含 kind(person/held/object/scene)、subject(画面原词)、thread(共享经历)、safe(安全布尔值)。'
              '动作主体要有 gesture 原词。需换景时给该句真实动作及至少两段同 thread 的不同安全空景，提供有依据的同句备选。'
@@ -28,12 +28,17 @@ def guide(topic):
         format=dict(arc='reflect 或 release 或 quiet',observations=[dict(id='候选编号',slot=1,seen='可见事实',
           meaning='这句和画面的关系',feeling='感受',sample='first 或 middle 或 last',pressure='0到3整数')]))
 
+def directions(text):
+    # Quoted copy describes the film, not permissions, durations or effects.
+    return re.sub(r'「[^「」\n]+」|“[^“”\n]+”|"[^"\n]+"',' ',text)
+
 def seconds(text):
+    text=directions(text)
     m=re.search(r'(?<![.\d])(\d{1,2})\s*(?:秒|s)(?:左右|上下|以内|内|钟)?',text,re.I)
     return int(m[1]) if m and 6<=int(m[1])<=40 else None
 
-def compile_script(req,cards,args):
-    import vlog23_story as story, vlog23_plan as planner, vlog23_motion as motion
+def header(req,args):
+    import vlog23_plan as planner
     if not direct(req['topic']):raise ValueError('没有明确的多句定稿，使用常规选题流程')
     lines=quotes(req['topic'])
     slots=args.get('slots',list(range(1,len(lines)+1)))
@@ -44,37 +49,48 @@ def compile_script(req,cards,args):
     arc=args.get('arc','reflect')
     if (set(args)-{'slots','arc','observations'} or not isinstance(arc,str) or arc not in planner.CURVES
         or not isinstance(obs,list) or len(obs)>36):raise ValueError('script 请传 observations 和可选 arc、slots')
-    seen=set();notes=[]
-    for row in obs:
-        if not isinstance(row,dict) or set(row)-{'slot','id','seen','meaning','feeling','gesture','motion','pressure','sample','motif'}:
-            raise ValueError('只传画面事实与字幕编号，不传路径、时码或动效')
-        key=row.get('id');slot=row.get('slot')
-        if not isinstance(key,str) or key not in cards or key in seen:raise ValueError('候选编号不存在或重复 '+str(key))
-        seen.add(key)
-        if type(slot)!=int or slot not in [0]+slots:raise ValueError(key+' 的 slot 无效')
-        line=planner.text(lines[slot-1],26) if slot else ''
-        planner.wrap(line)
-        if any(ord(c)>65535 for c in line):raise ValueError('原句含字体不支持的字符')
-        role='hook' if slot==slots[0] else 'close' if slot==slots[-1] else 'build'
-        fact=planner.text(row.get('seen'),45)
-        meaning=planner.text(row.get('meaning'))
-        beat=dict(detail=fact,sample=row.get('sample','middle'),feeling=planner.text(row.get('feeling'),45),
-                  pressure=row.get('pressure',1))
-        if row.get('gesture'):beat['gesture']=row['gesture']
-        note=dict(id=key,slot=slot,line=line,seen=fact,meaning=meaning,beat=beat,role=role)
-        if row.get('motif'):note['motif']=planner.text(row['motif'],24)
-        try:
-            story.verify(note)
-            if 'motion' in row:
-                note['motion']=row['motion']
-                motion.validate(note)
-                import vlog23_transfer as transfer
-                for word in (note['motion']['subject'],beat.get('gesture')):
-                    if word and not list(transfer.matches(re.escape(word),fact)):
-                        raise ValueError('否定描述不能用作重组依据')
-            if not slot and note.get('motion',{}).get('kind')!='scene':raise ValueError('slot=0 只收备用空景')
-        except (TypeError,ValueError) as err:raise ValueError(key+' '+str(err)) from err
-        notes.append(note)
+    return lines,slots,obs,arc
+
+def observation(row,cards,lines,slots,seen):
+    import vlog23_story as story, vlog23_plan as planner, vlog23_motion as motion
+    if not isinstance(row,dict) or set(row)-{'slot','id','seen','meaning','feeling','gesture','motion','pressure','sample','motif'}:
+        raise ValueError('只传画面事实与字幕编号，不传路径、时码或动效')
+    key=row.get('id');slot=row.get('slot')
+    if not isinstance(key,str) or key not in cards or key in seen:raise ValueError('候选编号不存在或重复 '+str(key))
+    seen.add(key)
+    if type(slot)!=int or slot not in [0]+slots:raise ValueError(key+' 的 slot 无效')
+    line=planner.text(lines[slot-1],26) if slot else ''
+    planner.wrap(line)
+    if any(ord(c)>65535 for c in line):raise ValueError('原句含字体不支持的字符')
+    role='hook' if slot==slots[0] else 'close' if slot==slots[-1] else 'build'
+    fact=planner.text(row.get('seen'),45)
+    meaning=planner.text(row.get('meaning'))
+    beat=dict(detail=fact,sample=row.get('sample','middle'),feeling=planner.text(row.get('feeling'),45),
+              pressure=row.get('pressure',1))
+    if row.get('gesture'):beat['gesture']=row['gesture']
+    note=dict(id=key,slot=slot,line=line,seen=fact,meaning=meaning,beat=beat,role=role)
+    if row.get('motif'):note['motif']=planner.text(row['motif'],24)
+    try:
+        story.verify(note)
+        if 'motion' in row:
+            note['motion']=row['motion']
+            motion.validate(note)
+            import vlog23_transfer as transfer
+            for word in (note['motion']['subject'],beat.get('gesture')):
+                if word and not list(transfer.matches(re.escape(word),fact)):
+                    raise ValueError('否定描述不能用作重组依据')
+        if not slot and note.get('motion',{}).get('kind')!='scene':raise ValueError('slot=0 只收备用空景')
+    except (TypeError,ValueError) as err:raise ValueError(key+' '+str(err)) from err
+    return note
+
+def compile_script(req,cards,args):
+    lines,slots,obs,arc=header(req,args)
+    seen=set()
+    notes=[observation(row,cards,lines,slots,seen) for row in obs]
+    if req.get('contract256'):
+        notes.sort(key=lambda v:v['id'])
+        if prohibited(req['topic']):
+            for note in notes:note.pop('motion',None)
     missing=[i for i in slots if not any(n['slot']==i for n in notes)]
     if missing:raise ValueError('缺少字幕对应画面 '+str(missing)+'，补充原观察板中有依据的候选')
     middle=max(slots[1:-1],key=lambda i:max(n['beat']['pressure'] for n in notes if n['slot']==i))
@@ -86,11 +102,14 @@ def timeline(req,cards,brief,avoid=()):
     import vlog23_story as story,vlog23_plan as planner
     slots=brief['slots'];arc=brief['arc']
     paths=[(0.,[])];goal=seconds(req['topic'])
+    modern=req.get('contract256')
+    targets=target_slots(req['topic']) if modern and exchange_requested(req['topic']) else set()
     for slot in slots:
         nxt=[]
         for v in brief['observations']:
             if v['slot']!=slot or v['id'] in avoid:continue
-            c=cards[v['id']];beat=v['beat'];n=max(39,round(30*(.38+len(v['line'])/8.2)))+7
+            c=cards[v['id']];beat=v['beat'];n=plan256.need(v['line'])
+            if slot in targets and not plan256.can_exchange(v,cards,arc):continue
             if c['quality']<.38 or c.get('intrusion',0)>.18:continue
             cap=int((c['end']-c['start']-.1)*30)
             if n>cap:continue
@@ -109,8 +128,14 @@ def timeline(req,cards,brief,avoid=()):
                 merit=c['quality']+c.get('fit',0)+story.link(path,x,arc)-cost
                 nxt.append((score+merit,path+[x]))
         paths=sorted(nxt,key=lambda z:-z[0])[:48]
+        if not paths and slot in targets:
+            raise ValueError(f'第 {slot} 句需连续换景，请核对动作原词、主体、可用帧数、帧率、pressure 和安全依据')
         if not paths:raise ValueError('第 '+str(slot)+' 句缺少足长、不同且可顺接的画面，补交另一条候选，保留原句')
-    seq=paths[0][1];at=0;shots=[];caps=[]
+    seq=plan256.choose(paths,brief,cards,req['topic']) if modern else paths[0][1]
+    if modern:
+        seq=[dict(v) for v in seq]
+        plan256.pace(seq,goal,req['topic'])
+    at=0;shots=[];caps=[]
     for x in seq:
         n=x['n'];c=x['card']
         shots.append(dict(id=x['id'],slot=x['slot'],n=n,at=at,start=x['start'],speed=1.,take=c['take'],crop=c.get('crop'),
@@ -119,7 +144,7 @@ def timeline(req,cards,brief,avoid=()):
         caps.append([at+2,at+n-5,c['cy'],62 if not at else 59,planner.wrap(x['line'])])
         at+=n
     if at>1200:raise ValueError('原句可读时间超过40秒，请确认允许缩短的文案')
-    return dict(script254=True,goal254=goal,provided=req['provided'],topic=req['topic'],shots=shots,frames=at,
+    return dict(script254=True,required256=sorted(targets),goal254=goal,provided=req['provided'],topic=req['topic'],shots=shots,frames=at,
                 intent=dict(opening=seq[0]['line'],ending=seq[-1]['line']),arc=arc,bpm={'reflect':72,'release':96,'quiet':64}[arc],
                 captions=caps,story=story.report(seq,at,caps),callback=story.echo(seq[0],seq[-1]),sfx=False)
 
@@ -157,7 +182,12 @@ def issues(plan):
 EXCHANGE=r'连续换景|连续换背景|不同背景|背景.{0,5}(?:切换|在变|连着换)|换景转场|连着换'
 
 def exchange_requested(topic):
-    return bool(re.search(EXCHANGE,topic) and not re.search('(?:不要|不用|禁止|取消|无需).{0,5}(?:换景|换背景|背景切换|连续换)',topic))
+    return not prohibited(topic) and any(
+        re.search(EXCHANGE,c) and not re.search('可选|酌情|视情况|条件允许|如果合适|有条件|可以尝试',c)
+        for c in re.split('[。；\\n]',directions(topic)))
+
+def prohibited(topic):
+    return bool(re.search('(?:不要|不用|禁止|取消|无需|不做|别做)[^，。；]{0,5}(?:换景|换背景|背景切换|连续换)',directions(topic)))
 
 def target_slots(topic):
     # Bind only local, explicit requests. General aesthetic directions have no forced quota.
@@ -166,7 +196,7 @@ def target_slots(topic):
     for i,m in enumerate(matches):
         end=matches[i+1].start() if i+1<len(matches) else len(topic)
         clause=topic[m.end():end].lstrip('，,。； ' )
-        if re.search(EXCHANGE,re.split('[。；\n]',clause)[0]):result.add(i+1)
+        if exchange_requested(re.split('[。；\n]',clause)[0]):result.add(i+1)
     return result
 
 def direct_plan(req,cards,args,root,read):
@@ -190,8 +220,9 @@ def direct_plan(req,cards,args,root,read):
     retries=[]
     # Retry one independently observed alternate for a failed subject, not the same failed recipe.
     rows={v['id']:v for v in brief['observations']}
-    for report in plan['visual_review']:
-        if not report.get('declined'):continue
+    missing={s['id'] for s in plan['shots'] if s['slot'] in plan['required256'] and not s.get('motion')}
+    for report in sorted(plan['visual_review'],key=lambda r:r['id'] not in missing):
+        if not report.get('declined') and report['id'] not in missing:continue
         old=rows[report['id']]
         m=old.get('motion',{})
         if not m.get('safe'):continue
@@ -204,8 +235,8 @@ def direct_plan(req,cards,args,root,read):
         except ValueError:continue
         evaluate(trial)
         applied=lambda p:{s['slot'] for s in p['shots'] if s.get('motion')}
-        accepted=applied(plan)<applied(trial)
-        retries.append(dict(slot=old['slot'],original=old['id'],reason=report['declined'],accepted=accepted))
+        accepted=applied(plan)<applied(trial) and not (set(issues(trial))-set(issues(plan)))
+        retries.append(dict(slot=old['slot'],original=old['id'],reason=report.get('declined','定稿要求的换景缺失'),accepted=accepted))
         if accepted:plan=trial
         break
     plan['alternate254']=retries

@@ -4,8 +4,8 @@ import math
 from pathlib import Path
 import choice25
 
-import work254
-VLOG_GUIDE = work254.HELP + ('开放选题、无口播情绪 Vlog 用 frame_flow(action="vlog",phase="observe",speakers=仅用户本次明确指定文件,user_request=原选题,skill_path=本次上传编导附件)。'
+import host255
+VLOG_GUIDE = host255.HELP + ('开放选题、无口播情绪 Vlog 用 frame_flow(action="vlog",phase="observe",speakers=仅用户本次明确指定文件,user_request=原选题,skill_path=本次上传编导附件)。'
               '此时用 discover 按前后可见事实跨品类发现切入点，再 ideas 比较观众可参与的经历与情绪收获，可留白，respond 采纳本次个人补充或跳过（skip 不传 user_request），随后 compose。仅用真实反馈，feedback 核对后单独确认才 learn，禁止编造评论。禁止自行搜索素材、读旧项目或代用户同意。素材不足优先缩短，补充须先 phase=ask 传 job 和 args_json 的 directory、need，向用户原样提问，本次明确同意后才 expand。running 用 action=vlog phase=status 传原 job。')
 GUIDE = VLOG_GUIDE + choice25.GUIDE + ('沿用 M21.8 入口，新剪辑从 frame_flow(action="create",speakers=[...],screens=可选,reference=可选,'
          'skill_path=本次附件或电商 user_request) 开始。只看选择用 route。实拍与录屏、图片可混投，自动匹配操作并多层预审。'
@@ -123,6 +123,7 @@ def dispatch(e,a):
         except ValueError:data=None
         if isinstance(data,dict):
             data['route21']=plan
+            if plan['tool']=='frame_flash':host255.hint(data,'create')
             blocks[0]=dict(blocks[0],text=json.dumps(data,ensure_ascii=False))
             return res
     return dict(res,content=[dict(type='text',text=json.dumps(dict(route21=plan),ensure_ascii=False)),*blocks])

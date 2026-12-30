@@ -171,7 +171,9 @@ def direct(plan,cards,brief,root,read,angle,tracker=None):
         grounded=bool(link and voice.get(link) and voice[link] in beat.get('detail',''))
         d=direction[s['id']]
         d['demand']=choice25.demand(s,d,cards[s['id']])
-        return d['priority']+d['demand']+.9*grounded
+        # Reserve attention for user-required, verified actions before optional accents.
+        required=s.get('slot') in plan.get('required256',())
+        return d['priority']+d['demand']+.9*grounded+100*required
     accents=0
     for ix,s in sorted(enumerate(shots),key=lambda item:-weight(item[1])):
         k=s['id'];v=views.get(k,{})
@@ -181,6 +183,12 @@ def direct(plan,cards,brief,root,read,angle,tracker=None):
             r.update(method='exchange',reason='用连贯动作联结不同环境')
             continue
         intent=direction[k]
+        # A repeated feeling alone cannot veto an explicit request. Keep the safety,
+        # stillness, real motion, occlusion, conflict and readability gates below.
+        if (s.get('slot') in plan.get('required256',()) and intent.get('backgrounds',0)>=2
+                and k in subjects and notes[k]['motion']['safe']):
+            intent.pop('hold',None)
+            intent.update(priority=max(3,intent['priority']),intent='按定稿核实连续动作与独立背景')
         if 'hold' in intent:
             r['reason']=intent['hold']
             continue
