@@ -6,7 +6,7 @@ import render_book as book
 
 GUIDE = ('主动观察同一情绪线中可迁移的动作和干净空景，不问用户要坐标。按候选图自行填写可选 motion。'
          '主体的 subject 和 beat.gesture 都摘自 beat.detail。point 可省略以自动定位单一动作，多主体时用 beat.sample 图中可核实的主体内部归一化点，'
-         '手持物点在物体上。空景 kind=scene 省略 point，subject 写可见环境。纯备用空景用 build 加空字幕，至少两个不同画面才评估换景。'
+         '手持物用 held，点在实物上，描述接触的手。空景 kind=scene 省略 point，subject 写可见环境，注明落脚面和障碍。纯备用空景用 build 加空字幕，至少两个不同画面才评估换景。'
          'thread 用同一短语说明画面共同表达的情绪。只有艺术联想成立、无隐私或事实误导才写 safe=true。'
          '不确定、纪实证据、操作示范或用户不要换景时，在 discover 省略 field 或标 safe=false，compose 省略 motion 并用 visual.purpose=hold。无需指定镜头、切点和手法。')
 FORMAT = dict(kind='person / held / object / scene',subject='细节原词',thread='共同情绪线',
@@ -105,6 +105,9 @@ def schedule(lo,hi,action,shot,plan,capacity):
     p=shot['beat']['pressure']
     speed=float(np.median(action[lo:hi]))
     spacing=max(5,round(beat/(1.25+.6*p+min(speed,5)*.33)))
+    from continuity258 import urgency
+    if not shot['at'] and shot['role']=='hook' and urgency(plan.get('topic','')):
+        spacing=min(spacing,max(5,round(beat/4)))
     # A release needs time to see each place. Never add cuts to reach a quota.
     mood=plan.get('direction',{}).get(shot.get('id'),{})
     if mood.get('release',0)>0:
@@ -187,6 +190,7 @@ def plan_changes(plan,cards,brief,root,read,tracker=None):
     if not notes:
         return []
     tracker=tracker or track.trace
+    import continuity258 as review
     used=set()
     decisions=[]
     accepted=[]
@@ -194,6 +198,9 @@ def plan_changes(plan,cards,brief,root,read,tracker=None):
         reason=dict(id=s['id'],subject=a['subject'],gesture=s['beat']['gesture'],thread=a['thread'])
         decisions.append(reason)
         try:
+            if review.held(a,s):
+                a=dict(a,kind='held')
+                reason['grip258']=True
             if s.get('speed',1)*cards[s['id']]['fps']<29.9:
                 raise track.Reject('帧率不足以保留连续动作')
             if any(max(t['at']-s['at']-s['n'],s['at']-t['at']-t['n'])<10 for t in accepted):
@@ -211,7 +218,12 @@ def plan_changes(plan,cards,brief,root,read,tracker=None):
                 raise track.Reject('观察窗口不完整')
             import reconsider253
             masks,energy,lo,hi=reconsider253.window(frames,peak,a,tracker,s,plan,left,reason)
-            layers=reconsider253.place(pool,plan,cards,brief,read,masks,energy,s,a['kind'],lo,hi,reason)
+            audit=reason['review258']={}
+            if tracker is track.trace:
+                refs=[frames[lo-left-10],frames[lo-left-6]] if lo-left>=10 and a['kind']=='held' else []
+                masks[lo:hi]=review.matte(frames[lo-left:hi-left],masks[lo:hi],a['kind']=='person',audit,refs)
+            layers=reconsider253.place(pool,plan,cards,brief,read,masks,energy,s,a['kind'],lo,hi,reason,
+                                         source=(frames,left) if tracker is track.trace else None)
             if len(layers)<2:
                 reason['eligible_reframe']=True
                 raise track.Reject('背景重复、遮挡、过密或持续时间不足')
@@ -219,7 +231,16 @@ def plan_changes(plan,cards,brief,root,read,tracker=None):
             if hi<=peak:
                 reason['eligible_reframe']=True
                 raise track.Reject('可用背景未覆盖动作证据')
+            tail=review.lead(plan,s,lo,hi,masks,cards,layers,read,audit)
             digest=save_masks(root,masks[lo:hi])
+            if tail:
+                trim=tail['trim']
+                s['tail258']=tail
+                s['evidence_frame']-=trim
+                for z in layers:z['offset']-=trim
+                lo-=trim
+                hi-=trim
+                energy=energy[trim:]
             for trial in reason.get('trials253',[]):
                 if trial['strategy']=='caption_band' and trial['accepted']:
                     next(c for c in plan['captions'] if c[0]==trial['caption'])[2]=trial['cy']
@@ -251,6 +272,14 @@ def apply(frames,shot,names,root,read,proxy):
     if not m:
         return
     alpha=load_masks(root,m)
+    if shot.get('tail258'):
+        tail=shot['tail258']
+        extra=list(read(names[tail['take']],tail,proxy))
+        if not 0<len(extra)==tail['n']<len(frames):raise ValueError('入点补时素材不足')
+        trim=tail.get('trim',len(extra))
+        if not 0<trim<=len(extra) or len(frames)-len(extra)<m['last']:
+            raise ValueError('入点或补时与主体动作冲突')
+        frames[:]=frames[trim:len(frames)-len(extra)+trim]+extra
     cursor=m['first']
     for layer in m['layers']:
         take=layer['take']

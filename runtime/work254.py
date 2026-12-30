@@ -21,7 +21,7 @@ def guide(topic):
         next='inventory256 的 minimum_frames 按句编号，capacity 为每个候选可用帧数，excluded 不选，below_30fps 不做换景。required_slots 优先补足动作和同组空景。已给出逐句文案时直接 phase=script，传原 job、已有 skill_path 和 args_json。每句用 slot 对应，备选用同 slot 不同 id。'
              '只用观察板里的事实，不指定切点。每条给 id、slot、seen、meaning、feeling，选填 sample、pressure、gesture、motion。'
              'slot=0 仅提供可重组空景。motion 须含 kind(person/held/object/scene)、subject(画面原词)、thread(共享经历)、safe(安全布尔值)。'
-             '动作主体要有 gesture 原词。需换景时给该句真实动作及至少两段同 thread 的不同安全空景，提供有依据的同句备选。'
+             '动作主体要有 gesture 原词。手持物选 held，点在实物内部，描述手和物体。行人核对脚和路面。空景说明落脚面与障碍。开场快切选动作完整、后续有余量的候选。需换景时给该句真实动作及至少两段同 thread 的不同安全空景，提供有依据的同句备选。'
              '主体和动作词逐字摘自 seen。压力 0 表示留白，2 或 3 用于有依据的情绪变化。目标与空景均须核实，缺少依据就省略。'
              '保留全部引号字幕。多句中含非字幕引语时改用开放编导流程。'
              '失败用同 job 重交 script，或只传 replace 数组以相同 id 替换完整观察。不可自行删减原句、搜索目录或绕行导出。',
@@ -34,8 +34,8 @@ def directions(text):
 
 def seconds(text):
     text=directions(text)
-    m=re.search(r'(?<![.\d])(\d{1,2})\s*(?:秒|s)(?:左右|上下|以内|内|钟)?',text,re.I)
-    return int(m[1]) if m and 6<=int(m[1])<=40 else None
+    for m in re.finditer(r'(?<![.\d前])(\d{1,2})\s*(?:秒|s)(?:左右|上下|以内|内|钟)?',text,re.I):
+        if 6<=int(m[1])<=40:return int(m[1])
 
 def header(req,args):
     import vlog23_plan as planner
@@ -151,6 +151,11 @@ def timeline(req,cards,brief,avoid=()):
 def issues(plan):
     topic=plan['topic'];shots=plan['shots'];out=[]
     required=exchange_requested(topic)
+    from continuity258 import urgency
+    if urgency(topic) and (required or shots[0].get('motion')):
+        m=shots[0].get('motion',{})
+        if m.get('first',999)>9 or len(m.get('layers',()))<2:
+            out.append('开场要求快切，前0.3秒未实现。请补交动作前置且留有余量的首句候选或同组空景')
     if required:
         hits=[s for s in shots if len(s.get('motion',{}).get('layers',[]))>=2]
         if not hits:out.append('要求连续换景，实际没有采用。检查 visual_review，补交独立主体和同主题安全空景')
@@ -179,7 +184,7 @@ def issues(plan):
         out.append('尾部同一素材连续占比过高，检查是否反复拆分同一段画面')
     return out
 
-EXCHANGE=r'连续换景|连续换背景|不同背景|背景.{0,5}(?:切换|在变|连着换)|换景转场|连着换'
+EXCHANGE=r'连续换景|快速换景|连续换背景|不同背景|背景.{0,5}(?:切换|在变|连着换)|换景转场|连着换'
 
 def exchange_requested(topic):
     return not prohibited(topic) and any(
@@ -197,6 +202,8 @@ def target_slots(topic):
         end=matches[i+1].start() if i+1<len(matches) else len(topic)
         clause=topic[m.end():end].lstrip('，,。； ' )
         if exchange_requested(re.split('[。；\n]',clause)[0]):result.add(i+1)
+    from continuity258 import urgency
+    if matches and urgency(topic) and exchange_requested(topic):result.add(1)
     return result
 
 def direct_plan(req,cards,args,root,read):
@@ -220,7 +227,12 @@ def direct_plan(req,cards,args,root,read):
     retries=[]
     # Retry one independently observed alternate for a failed subject, not the same failed recipe.
     rows={v['id']:v for v in brief['observations']}
-    missing={s['id'] for s in plan['shots'] if s['slot'] in plan['required256'] and not s.get('motion')}
+    from continuity258 import urgency
+    def failed(p):
+        bad={s['slot'] for s in p['shots'] if s['slot'] in p['required256'] and not s.get('motion')}
+        if urgency(p['topic']) and p['shots'][0].get('motion',{}).get('first',999)>9:bad.add(1)
+        return bad
+    missing={s['id'] for s in plan['shots'] if s['slot'] in failed(plan)}
     for report in sorted(plan['visual_review'],key=lambda r:r['id'] not in missing):
         if not report.get('declined') and report['id'] not in missing:continue
         old=rows[report['id']]
@@ -235,7 +247,7 @@ def direct_plan(req,cards,args,root,read):
         except ValueError:continue
         evaluate(trial)
         applied=lambda p:{s['slot'] for s in p['shots'] if s.get('motion')}
-        accepted=applied(plan)<applied(trial) and not (set(issues(trial))-set(issues(plan)))
+        accepted=(applied(plan)<applied(trial) or (failed(trial)<failed(plan) and applied(plan)<=applied(trial))) and not (set(issues(trial))-set(issues(plan)))
         retries.append(dict(slot=old['slot'],original=old['id'],reason=report.get('declined','定稿要求的换景缺失'),accepted=accepted))
         if accepted:plan=trial
         break

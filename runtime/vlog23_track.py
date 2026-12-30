@@ -172,18 +172,9 @@ def trace(frames, peak, spec, segment=people):
         if m is None:
             continue
         if spec['kind']=='held':
-            hand = human[j]
-            if np.count_nonzero((hand>115) & (m<65)) < 100:
-                masks[j]=None
-                continue
-            if np.count_nonzero((hand>110) & (cv.dilate(m,np.ones((13,13),np.uint8))>120)) < 45:
-                masks[j] = None
-                continue
-            # Keep contacting hands, never unrelated bystanders.
-            n, labels = cv.connectedComponents(np.uint8(hand>105))
-            touch = np.unique(labels[cv.dilate(m,np.ones((13,13),np.uint8))>120])
-            keep = np.uint8(np.isin(labels,touch[touch>0]))
-            masks[j] = cv.max(m,hand*cv.dilate(keep,np.ones((5,5),np.uint8)))
+            from continuity258 import connected
+            masks[j]=connected(m,human[j])
+            if masks[j] is None:continue
         if not .012 < np.mean(masks[j]>128) < .71:
             masks[j] = None
     return masks, action

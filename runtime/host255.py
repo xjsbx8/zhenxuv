@@ -33,6 +33,8 @@ def hint(data,action='vlog'):
     elif status=='observed':
         data['next255']=dict(base,phase='script' if data.get('lines') else 'discover',requires_review=True)
     elif status=='proof':
+        if data.get('review258'):
+            data['check258']='看 motion.jpg 的切点与主体特写。核对轮廓、接触面、脚部和入点。复审不通过沿用 job 改观察，缺少依据就停。'
         if data.get('issues254'):
             data['next255']=dict(base,phase=data.get('step'),decision='revise',issues=data['issues254'])
         else:

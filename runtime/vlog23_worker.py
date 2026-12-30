@@ -125,7 +125,7 @@ def work(root,step):
             images.append('visual.jpg')
         if step=='script':
             return dict(status='proof',revision=book.key(plan),images=images,seconds=plan['frames']/30,
-                proof253=reconsider253.proof(plan),issues254=problems,alternate254=plan['alternate254'],
+                proof253=reconsider253.proof(plan),issues254=problems,alternate254=plan['alternate254'],review258=motion,
                 timing254=dict(direction=round(preview-started,2),proof=round(time.perf_counter()-preview,2)),
                 proxy_hits=replay.hits,visual_review=plan['visual_review'],
                 order=[(s['slot'],s['id']) for s in plan['shots']],
@@ -136,7 +136,7 @@ def work(root,step):
             next=('先核对 issues254，修订后才能导出。' if problems else '')+'先看 proof253 对应的实际展示段，再核对 visual_review 的 recheck 和 trials253。只按最终采用的手法描述结果。已经否决的尝试不重复，确有新依据时由 Agent 重看原观察图补全主体和安全空景再 compose 一次，不问用户要标注。证据不足就保留原镜。continuation 核对动作退场和下一镜第一帧是否连续。visual.jpg 每行五帧，核对动作和含义是否一致、运镜是否抢戏、文字能否读清。若不合适改该镜 visual.purpose 为 hold，移除 visual.point 后重新 compose。proof.jpg 每组三张从左到右前中后，核对实际画面、字幕、隐私和情绪。若有换景复核图，每行按时间检查主体边缘、接触面、遮挡、身份和背景是否产生误导。有问题改为 hold 并移除 motion 再 compose。逐个确认细节仍在镜内，首尾是同一类物件且含义改变。结尾若只是复述，优先留白。需调整则重新 compose。获准后 phase=render，传 job、原 skill_path、approved=true 和 args_json 中的 revision。')
     plan=checked(root/'plan.json')
     if plan['provided']!=req['provided']:raise ValueError('素材范围变化')
-    if plan.get('layout_engine') in ('M25.4','M25.6') and work254.issues(plan):raise ValueError('方案未满足本次要求，请重新预审')
+    if plan.get('layout_engine') in ('M25.4','M25.6','M25.8') and work254.issues(plan):raise ValueError('方案未满足本次要求，请重新预审')
     if step!='render' or not book.valid(root/'proof.jpg'):raise ValueError('预审无效')
     if any('motion' in s for s in plan['shots']) and not book.valid(root/'motion.jpg'):
         raise ValueError('连续换景复核图已变更')

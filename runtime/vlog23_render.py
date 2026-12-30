@@ -83,11 +83,13 @@ def run(job,out,preview=False,proxy_read=None):
 
     takes={v['take'] for v in job['shots']}
     takes.update(layer['take'] for v in job['shots'] for layer in v.get('motion',{}).get('layers',[]))
+    takes.update(s['tail258']['take'] for s in job['shots'] if s.get('tail258'))
     for k in takes:
         meta=mc.probe(Path(names[k]))
         import intake254
         expected=intake254.framing(meta['w'],meta['h'])
         layers=[z for shot in job['shots'] for z in shot.get('motion',{}).get('layers',[])]
+        layers.extend(s['tail258'] for s in job['shots'] if s.get('tail258'))
         if any(s.get('crop')!=expected for s in job['shots']+layers if s['take']==k):
             raise ValueError('取景与原片尺寸不一致，请重做观察')
         if mc.determine(meta['stream'])['route']!='passthrough':raise ValueError('本模式仅支持已确认 SDR 素材')
@@ -97,7 +99,7 @@ def run(job,out,preview=False,proxy_read=None):
             samples=[f.copy() for f in (proxy_read or read)(names[s['take']],s,True)]
             paint.apply(samples,s,out,gallery)
             dynamic.apply(samples,s,names,out,proxy_read or read,True)
-            if job.get('layout_engine') in ('M25.2','M25.3','M25.4','M25.6'):
+            if job.get('layout_engine') in ('M25.2','M25.3','M25.4','M25.6','M25.8'):
                 import design25
                 design25.vlog(job,s,samples)
                 for ix,cap in enumerate(job['captions']):
@@ -115,8 +117,29 @@ def run(job,out,preview=False,proxy_read=None):
                 m=s['motion']
                 # Every plate boundary plus entry and exit. Include both sides of each cut.
                 cuts=[p['offset'] for p in m['layers']]+[m['last']]
+                if s.get('tail258'):cuts.append(s['n']-s['tail258']['n'])
+                cuts.append(s['evidence_frame'])
                 if 'fade' in m:cuts.append(m['layers'][-1]['offset']+m['fade']//2)
                 ids=sorted({i for j in cuts for i in (j-1,j) if 0<=i<len(samples)})
+                if job.get('layout_engine')=='M25.8':
+                    alpha=dynamic.load_masks(out,m)
+                    focus=[]
+                    for j in sorted(set([m['first'],s['evidence_frame'],m['last']-1]+
+                                        [p['offset'] for p in m['layers']]))[:12]:
+                        mask=alpha[j-m['first']]
+                        if mask.max()<128:continue
+                        x,y,w,h=cv.boundingRect(np.uint8(mask>96))
+                        side=max(w,h)+22
+                        x0=max(0,x-(side-w)//2);y0=max(0,y-(side-h)//2)
+                        tile=samples[j][y0:y0+side,x0:x0+side]
+                        square=np.zeros((side,side,3),np.uint8)
+                        square[:len(tile),:tile.shape[1]]=tile
+                        zoom=cv.resize(square,(240,240))
+                        cv.putText(zoom,s['id']+' ROI '+str(j),(3,17),0,.43,(70,220,255),1,cv.LINE_AA)
+                        focus.append(cv.copyMakeBorder(zoom,0,0,6,6,cv.BORDER_CONSTANT))
+                    for i in range(0,len(focus),4):
+                        row=focus[i:i+4]
+                        checks.append(np.hstack(row+[np.zeros_like(row[0])]*(4-len(row))))
                 for a in range(0,len(ids),8):
                     row=[]
                     for j in ids[a:a+8]:
@@ -187,5 +210,5 @@ def run(job,out,preview=False,proxy_read=None):
     while len(shots)%3:shots.append(np.zeros_like(shots[0]))
     (out/'overview.jpg').write_bytes(cv.imencode('.jpg',np.vstack([np.hstack(shots[j:j+3])for j in range(0,len(shots),3)]))[1].tobytes())
     render_book.seal(path)
-    render_book.store(out/'review.json',dict(qa=qa,shots=job['shots'],seconds=time.perf_counter()-start,sfx=False,source_count=len(names)))
+    render_book.store(out/'review.json',dict(qa=qa,visual258=job.get('motion_review',[]),shots=job['shots'],seconds=time.perf_counter()-start,sfx=False,source_count=len(names)))
     print(qa,flush=True)

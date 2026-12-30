@@ -169,6 +169,7 @@ def handoff(plan,notes,cards,root,read):
     import vlog23_motion as dyn
     for s,t in zip(plan['shots'],plan['shots'][1:]):
         m=s.get('motion')
+        if s.get('tail258'):continue
         if not m or 'layers' not in m or t['role']!='rest' or t.get('motion') or t.get('visual'):continue
         n=notes[t['id']]; scene=n.get('motion',{})
         if (scene.get('kind')!='scene' or not scene.get('safe') or
@@ -198,6 +199,9 @@ def handoff(plan,notes,cards,root,read):
         try:
             frames=list(read(plan['provided'][t['take']],layer,True))
             if len(frames)!=length or not dyn.compatible(frames[:fade],masks[-fade:],m['kind']=='person'):continue
+            if m['kind']=='person':
+                import continuity258
+                if continuity258.ground(frames[:fade],masks[-fade:],n.get('seen') or n.get('beat',{}).get('detail','')):continue
         except (ValueError,OSError,RuntimeError):continue
         u=np.linspace(0,1,fade,dtype=np.float32)
         masks[-fade:]=np.rint(masks[-fade:]*(1-u*u*(3-2*u))[:,None,None]).astype(np.uint8)

@@ -13,7 +13,7 @@ choices.sort((a,b)=>last(b)-last(a))
 const rl=createInterface({input:process.stdin,output:process.stdout})
 let child
 try {
- console.log('帧序 1.3.8   ·   专业剪辑\n0  新建工程')
+ console.log('帧序 1.3.9   ·   专业剪辑\n0  新建工程')
  choices.forEach((id,i)=>console.log(i+1,id))
  const idx=choices.length?Number((await rl.question('工程序号（回车打开最近工程） ')).trim()||1):0
  if(idx!==0&&!choices[idx-1])throw Error('工程序号无效')

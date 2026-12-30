@@ -124,7 +124,7 @@ class Transfer(unittest.TestCase):
         self.assertTrue(plan256.screen(self.req,self.cards,plan256.normalize(dict(observations=self.rows))))
     def test_compact(self):
         cap=flow16.command(self.env,dict(action='capabilities',scene='vlog'))
-        self.assertEqual(cap['version'],'M25.6')
+        self.assertEqual(cap['version'],'M25.8')
         self.assertIn('script',cap['vlog23']['phases'])
         self.assertNotIn('actions',cap)
     def test_auto_wait(self):

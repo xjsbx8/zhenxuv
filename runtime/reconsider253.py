@@ -163,7 +163,7 @@ def window(frames,peak,a,tracker,shot,plan,left,reason):
         return result
 
 
-def place(pool,plan,cards,brief,read,masks,energy,shot,kind,lo,hi,reason):
+def place(pool,plan,cards,brief,read,masks,energy,shot,kind,lo,hi,reason,source=None):
     """Keep the action window. Retry a failed greedy match with a constrained assignment."""
     import vlog23_motion as dyn
     from vlog23_story import POINT
@@ -171,7 +171,10 @@ def place(pool,plan,cards,brief,read,masks,energy,shot,kind,lo,hi,reason):
     bounds=dyn.schedule(lo,hi,energy,shot,plan,len(pool))
     slots=list(zip(bounds,bounds[1:]))
     previous=[l for s in plan['shots'] for l in (s.get('motion') or {}).get('layers',[])]
-    cache={};thumbnails={}
+    previous.extend(s['tail258'] for s in plan['shots'] if s.get('tail258'))
+    import continuity258 as review
+    details={v['id']:v.get('seen') or v.get('beat',{}).get('detail','') for v in brief['observations']}
+    cache={};thumbnails={};shifts=set()
     def distinct(layer,layers):
         # Ignore the area the foreground hides. An inventory ID isn't evidence of a change.
         pic,clear=thumbnails[layer['id'],layer['offset']]
@@ -193,8 +196,29 @@ def place(pool,plan,cards,brief,read,masks,energy,shot,kind,lo,hi,reason):
         if not disjoint(layer,previous):
             cache[key,slot]=None
             return
-        bg=list(read(plan['provided'][c['take']],layer,True))
-        value=layer if dyn.compatible(bg,masks[start:end],kind=='person') else None
+        value=None
+        for delta in (0,-.4,.4):
+            if delta:
+                if source is None or kind!='person' or len(shifts)>=3 or key in shifts:break
+                if not c['start']<=t+delta<=c['end']-(size+1)/30:continue
+                shifts.add(key)
+                layer=dict(layer,start=t+delta)
+                if not disjoint(layer,previous):break
+            if source is not None and kind=='person' and review.obstacle(details[key]):
+                reason['review258'].setdefault('excluded',{})[key]='缺少可核实的落脚面'
+                break
+            bg=list(read(plan['provided'][c['take']],layer,True))
+            if not dyn.compatible(bg,masks[start:end],kind=='person'):continue
+            if source is not None:
+                frames,left=source
+                fail=review.ground(bg,masks[start:end],details[key]) if kind=='person' else None
+                fail=fail or review.composite(frames[start-left:end-left],bg,masks[start:end])
+                if fail:
+                    reason['review258'].setdefault('excluded',{})[key]=fail
+                    continue
+            value=layer
+            if delta:value['shift258']=delta
+            break
         if value:
             mid=size//2
             thumb=lambda im:cv.resize(im,(27,48),interpolation=cv.INTER_AREA)
