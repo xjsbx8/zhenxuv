@@ -2,7 +2,7 @@
 
 把原片交给 AI，说说你想剪什么。帧序在本机整理素材、选择镜头、对齐口播和画面。看过预审图后，你可以继续改细节，满意了再导出。
 
-[下载最新版](https://github.com/xjsbx8/zhenxuv/releases/latest)　·　[豆包工作接入](#豆包工作接入)　·　[使用手册](MANUAL.md)　·　[更新记录](https://github.com/xjsbx8/zhenxuv/releases)
+[下载最新版](https://github.com/xjsbx8/zhenxuv/releases/latest)　·　[豆包工作接入](#豆包工作接入)　·　[Codex 接入](#codex-接入)　·　[使用手册](MANUAL.md)　·　[更新记录](https://github.com/xjsbx8/zhenxuv/releases)
 
 ## 第一次剪辑
 
@@ -40,6 +40,24 @@ Windows 电脑版支持本地命令行调用。允许豆包工作执行本机命
 
 </details>
 
+## Codex 接入
+
+帧序通过本地 MCP 服务接入 Codex。首次使用请先按[快速开始](#-快速开始)安装帧序和依赖。已经装好帧序的用户可以直接连接。
+
+1. 退出 Codex，打开帧序安装目录，按下表运行连接命令。
+2. 重新打开 Codex，新建一个对话，发送下面的验证指令。
+
+| 系统 | 连接 | 断开 |
+| --- | --- | --- |
+| Windows | 双击 `Connect-Codex.cmd` | 双击 `Disconnect-Codex.cmd` |
+| Apple Silicon Mac | 在终端运行 `zsh Run.sh connect` | 在终端运行 `zsh Run.sh disconnect` |
+
+> 请调用帧序的 frame_tools，执行 list，告诉我当前可用的工具有哪些。只验证连接，不读取素材。
+
+看到 Codex 调用 `zhenxuv` 并返回工具列表后，就可以附上素材，试试[第一次剪辑](#第一次剪辑)。
+
+连接脚本会在 Codex 的 `config.toml` 中写入帧序的服务路径。换了安装目录，请在新目录重新连接。断开后也需要重启 Codex。
+
 ## 🚀 快速开始
 
 ### Windows
@@ -67,9 +85,9 @@ Mac 字体注册和导出仍需更多实机验证。HDR 素材需要支持 zscal
 
 ### 可选 MCP 连接器
 
-需要在客户端注册工具时，Windows 运行 `Connect-Doubao.cmd`，Mac 运行 `zsh Run.sh doubao`。按生成的说明配置 STDIO，在新对话中验证连接。
+需要在豆包工作中注册工具时，Windows 运行 `Connect-Doubao.cmd`，Mac 运行 `zsh Run.sh doubao`。按生成的说明配置 STDIO，在新对话中验证连接。
 
-[豆包工作连接步骤](MANUAL.md#可选-mcp-连接器) · [Codex 与其他客户端](MANUAL.md#-快速开始) · [开发文档](MANUAL.md#mcp-开发文档)
+[豆包工作连接步骤](MANUAL.md#可选-mcp-连接器) · [其他客户端](MANUAL.md#-快速开始) · [开发文档](MANUAL.md#mcp-开发文档)
 
 ## 使用前了解
 
