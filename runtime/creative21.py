@@ -246,7 +246,7 @@ def trace(events,data):
     import ensemble212
     result=[]
     for i,e in enumerate(events):
-        moments=data['takes'][e['take']].get('creative_moments',[])
+        moments=[] if e.get('insert284') else data['takes'][e['take']].get('creative_moments',[])
         candidates={a for m in moments if e['first']==m['sentence_index']
                     for a in m.get('executable_actions',[]) if a in ACTION_CATALOG}
         used=e.get('_used21',{})

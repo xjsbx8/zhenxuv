@@ -242,11 +242,12 @@ def _sheet(path,items):
     path.write_bytes(cv.imencode('.jpg',page,[1,93])[1].tobytes())
 
 
-def observe(recordings,out,takes):
+def observe(recordings,out,takes,extend=False):
     if not recordings:return {}
     index={}
     pool=[]
     corpus=set().union(*(_important(t) for v in takes.values() for _,_,t in v['lines']))
+    visuals={}
     for name,file in recordings.items():
         meta=mc.probe(Path(file))
         color=mc.determine(meta['stream'])
@@ -263,6 +264,12 @@ def observe(recordings,out,takes):
             def witness(keys,rows,events):
                 nonlocal last_change
                 if len(keys)!=len(rows):raise ValueError('录屏识别未覆盖抽样帧')
+                if extend and 0<sum(b-a for m in takes.values() for a,b,_ in m['lines'])<=18:
+                    import narrative284
+                    options=visuals.setdefault(name,[])
+                    options.extend(narrative284.sample(keys,rows,t,meta['duration']))
+                    options.sort(key=lambda x:-x[0]['value'])
+                    del options[3:]
                 import creative213
                 if any(creative213.eligible(t) for take in takes.values() for _,_,t in take['lines']):
                     pages=creative213.sample(keys,rows,t)
@@ -320,6 +327,15 @@ def observe(recordings,out,takes):
         e['id']='%s.%02d'%(name,len(items)+1)
         items.append(e)
         chosen.append((e,frames))
+    for rank in range(3):
+        for name,options in visuals.items():
+            if rank>=len(options) or sum(len(v.get('visual284',[])) for v in index.values())>=12:continue
+            item,frames=options[rank]
+            if any(item['sample'][0]<q['sample'][1] and q['sample'][0]<item['sample'][1]
+                   for q in index[name].get('visual284',[])):continue
+            item['id']=name+'.V'+str(rank+1)
+            index[name].setdefault('visual284',[]).append(item)
+            chosen.append((item,frames))
     if chosen:_sheet(Path(out)/'screen212.jpg',chosen)
     return index
 
@@ -451,7 +467,7 @@ def _reserve(pool,max_events):
 
 
 
-def bind(data,story,brief):
+def bind(data,story,brief,editorial=False):
     """Only bind a verb to a witnessed change on its own selected ASR sentence.
 
     An optional reviewer may break a tie with a visible OCR phrase. It cannot
@@ -488,6 +504,10 @@ def bind(data,story,brief):
                 continue
             raw=data['takes'][k]['lines'][n][2]
             shown=shot['captions'][n-shot['first']]
+            if editorial and not ask:
+                from editorial28 import personal_recap
+                if personal_recap(raw) or personal_recap(shown):
+                    continue
             hits=_rank(raw,screens)
             aligned={h['id'] for h in _rank(shown,screens)}
             hits=[h for h in hits if h['id'] in aligned]
@@ -630,6 +650,10 @@ def procedure(data,pool,seconds,corrections):
     if not valid:return
     score,cost,chosen,_=valid[0]
     seq=[z for _,_,group,_ in chosen for z in group]
+    if any(r.get('editorial28') for r in pool):
+        import editorial28
+        seq=editorial28.context_edges(seq,pool,seconds-cost,data)
+        cost=sum(z['cost'] for z in seq)
     if len(seq)<2:return
     out=[]
     for row in seq:

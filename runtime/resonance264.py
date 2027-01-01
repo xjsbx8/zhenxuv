@@ -214,11 +214,17 @@ def compare(req,cards,facts,idea,evaluate):
             feasibility=(.42*p['clarity']+.33*p['fit']+.08*p['echo'])/.83
             score.update(resonance264=review,technical_fit=round(feasibility,5),
                          fit=round(.55*feasibility+.45*relevance,5))
+            prefs=req['intent26'].get('editorial28')
+            if prefs is not None:
+                import editorial28
+                result=editorial28.opening(review,idea,facts,prefs)
+                review['review28']=result
+                score['fit']=round(min(1,score['fit']+result['adjustment']),5)
             candidates.append((brief,score))
         except ValueError as exc:
             rejected.append(dict(index=i,reason=str(exc)))
     if len(unique)<2:raise ValueError('请提供两种不同的开场表达')
-    if not candidates:raise ValueError('开场都不成立。'+' / '.join(r['reason'] for r in rejected))
+    if not candidates:raise ValueError('请只修订以下内容。'+' / '.join(dict.fromkeys(r['reason'] for r in rejected)))
     if not any(not s['resonance264']['association'] for _,s in candidates):
         raise ValueError('需要一条能独立成立的直述作比较')
     def rank(pair):

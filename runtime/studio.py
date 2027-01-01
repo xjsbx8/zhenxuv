@@ -1,7 +1,7 @@
 """M18.1 + M18.2 Creative Studio Orchestrator:
 Observe (Scene Graph + Meta-Tutorial Reverse + Technique Match)
   -> Preview (Local Keyframes + 4-Way Aesthetic/Occlusion Audit, zero full render)
-  -> Perform (Single Master Render + True 10-Layer Editable 1.3.10 Visual Project + Decision Record).
+  -> Perform (Single Master Render + True 10-Layer Editable 1.3.11 Visual Project + Decision Record).
 """
 from __future__ import annotations
 from pathlib import Path
@@ -85,7 +85,7 @@ def command(p, a):
                 layer_format='可直接用 focus="compose" + actions=[...] + keyword/sub_keyword 由本地引擎根据瑞士网格和手势实物轨迹自动编译图层；也可传 layers_json 自定义精细关键帧。',
                 token=token,
                 seconds=round(time.time() - start, 3),
-                next='M18 创作流程：1) 结合讲解、示范图及 measured(已自动剥离讲师画中画/后期标注/暂停重播)理解创作目的；2) 依据各条素材 creative_moments 中的实测对象、手势、微表情与 executable_actions 自由组合剪辑动作（无实物证据时不强加商品特效）；3) 先调用 action="preview" 生成局部关键帧预览并核查构图/遮挡/节奏；4) 确认或微调后调用一次 action="perform" 输出最终成片与 1.3.10 多图层可编辑工程。',
+                next='M18 创作流程：1) 结合讲解、示范图及 measured(已自动剥离讲师画中画/后期标注/暂停重播)理解创作目的；2) 依据各条素材 creative_moments 中的实测对象、手势、微表情与 executable_actions 自由组合剪辑动作（无实物证据时不强加商品特效）；3) 先调用 action="preview" 生成局部关键帧预览并核查构图/遮挡/节奏；4) 确认或微调后调用一次 action="perform" 输出最终成片与 1.3.11 多图层可编辑工程。',
             ),
             [x.read_bytes() for x in images],
         )
@@ -346,7 +346,7 @@ def observe(cfg: dict, out: Path) -> dict:
         proof19.contact(cfg['proofs'],out/'proofs19.jpg')
     learned=refs.learn(teacher,examples,measured)
     import screen212
-    screens=screen212.observe(cfg.get('recordings',{}),out,takes)
+    screens=screen212.observe(cfg.get('recordings',{}),out,takes,extend=True) if cfg.get('extend284') else screen212.observe(cfg.get('recordings',{}),out,takes)
     return dict(
         reference223=ref223,relay223=relay,orientation223=orientation,
         screens212=screens,
@@ -377,6 +377,9 @@ def decisions(data: dict, shots: list[dict], scenes_by_take: dict | None = None)
 
     if data.get('source_only21') and any(s.get('demo') is not None or s.get('reason') is not None for s in shots):
         raise ValueError('未提供参考片，不可引用示范或讲解编号')
+    if any(s.get('insert284') for s in shots):
+        import narrative284
+        return narrative284.compile_events(data,shots,scenes_by_take,decisions)
     if any('visual_span' in s for s in shots):
         import editor206
         if not all('visual_span' in s for s in shots):raise ValueError('无对白与语句分镜不能混写')
@@ -501,6 +504,12 @@ def mix(cfg: dict, events: list[dict], out: Path) -> int:
     pos = 0
     for idx, e in enumerate(events):
         k = e['take']
+        if e.get('insert284'):
+            e['at']=pos
+            size=e['end']-e['start']
+            parts.append(np.zeros(size*1600,'f'))
+            pos+=size
+            continue
         if k not in audio:
             if 'visual_span' in e:
                 exists=sp.check_output(['ffprobe','-v','error','-select_streams','a:0','-show_entries','stream=index','-of','csv=p=0',str(cfg['files'][k])]).strip()
@@ -650,7 +659,8 @@ def mix(cfg: dict, events: list[dict], out: Path) -> int:
         from direct18 import direct
         cache_dir=out.parent if out.name=='_preview_audio' else out
         import frames207
-        frames207.stage(cfg,events,cache_dir,lambda:direct(events,cfg.get('scenes',{}),cfg['files'],cache_dir/'tracking188'))
+        voices=[e for e in events if not e.get('insert284')]
+        frames207.stage(cfg,voices,cache_dir,lambda:direct(voices,cfg.get('scenes',{}),cfg['files'],cache_dir/'tracking188'))
     voice_track = np.concatenate(parts).astype(np.float32)
     sfx_track = np.zeros_like(voice_track)
     bgm_track = np.zeros_like(voice_track)
@@ -995,6 +1005,7 @@ def preview(cfg: dict, out: Path) -> dict:
                 'render212':ensemble212.coverage(events[i]),
                 'pixel_samples21':events[i].get('_pixels21',{}),
                 'take': e['take'],
+                'insert284': e.get('insert284'),
                 'actions': e.get('actions', []),
                 'pulse': e.get('pulse', {}),
                 'layout19': e.get('layout19'),
@@ -1169,7 +1180,8 @@ def perform(cfg: dict, out: Path) -> dict:
                 'pixel_samples21':events[idx].get('_pixels21',{}),
                 'take': e['take'],
                 'picture_take': e.get('picture_take', e['take']),
-                'sentences': [e['first'], e['last']],
+                'sentences': [] if e.get('insert284') else [e['first'], e['last']],
+                'insert284': e.get('insert284'),
                 'captions': e['captions'],
                 'reference_demo_id': e['demo'],
                 'teacher_line_id': e['reason'],

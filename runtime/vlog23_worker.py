@@ -163,7 +163,7 @@ def work(root,step):
         if req.get('intent26'):
             return dict(status='proof',audit27=plan.get('audit27'),revision=book.key(plan),issues254=problems,images=images,
                         seconds=plan['frames']/30,timing254=dict(direction=round(preview-started,2),proof=round(time.perf_counter()-preview,2)),review258=motion,proof253=reconsider253.proof(plan),
-                        intent26=req['intent26'],decision263=plan.get('decision263'),visual_review=plan.get('visual_review'),
+                        intent26=req['intent26'],decision263=plan.get('decision263'),visual_review=plan.get('visual_review'),review28=plan.get('review28'),
                         next='核对字幕、真实运动、主体边缘、遮挡、落脚与前后关系。有问题沿用原 job 重交 compose 事实。仅经用户确认才可按 revision 导出。')
         return dict(status='proof',issues254=problems,proxy_hits=replay.hits,proof253=reconsider253.proof(plan),direction=plan.get('direction',{}),visual_review=plan.get('visual_review',[]),design25=plan.get('design25',{}),revision=book.key(plan),images=images,motion_review=motion,seconds=plan['frames']/30,
             intent=plan['intent'],transfer=plan.get('transfer'),story=plan.get('story'),connection=plan.get('connection'),ranking=ranking,callback=plan['callback'],shots=[{k:v for k,v in s.items() if k!='visual'} for s in plan['shots']],captions=plan['captions'],

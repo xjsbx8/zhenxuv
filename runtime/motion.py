@@ -74,6 +74,9 @@ def native():
     lib=host.optics_lib()
     try:d=ct.CDLL(str(lib))
     except OSError as ex:raise ValueError('缺少运镜库 '+lib.name+'，请重新完整解压或运行 native/macos/build.sh') from ex
+    if host.darwin():
+        import font_audit
+        font_audit.register_mac_fonts()
     P,I=ct.c_void_p,ct.c_int
     d.panel.argtypes=[P,I,I,P,I,I,P]
     d.backdrop.argtypes=d.ink.argtypes=[P,I,I,P,I,I,P]
@@ -98,6 +101,10 @@ def render_fonts():
     import font_audit
     names=active_fonts()
     checks=font_audit.roles(names)
+    if font_audit.sys_darwin():
+        for role,(_,family) in font_audit.MAC_FONTS.items():
+            if names.get(role)!=family or not checks.get(role) or not all(x['commercial_safe'] for x in checks[role]):
+                raise ValueError(f'Mac 原生字体 {role} 未选中通过 OFL 校验的 {family}，实际为 {names.get(role)}。请检查随包 fonts、同名字体冲突或重建 native/macos/build.sh')
     if not checks.get('sans') or not all(x['commercial_safe'] for x in checks['sans']):
         raise ValueError('原生绘制字体未通过 OFL 校验，请检查安装的 Noto Sans SC')
     fallback=[r for r in ('serif','mono') if not all(x['commercial_safe'] for x in checks[r])]

@@ -1,6 +1,8 @@
 # 帧序 · zhenxuv
 
-**帧序 1.3.10** 支持[一句话创作](docs/M26.md)和[Vlog 自动复审与返修](docs/M27.md)。运行 `zhenxuv.cmd check` 核对 `natural26.version=M26.5` 和 `automation27.version=M27.4`。
+**帧序 1.3.11** 新增[短口播与展示素材编排](docs/M28.4-短口播与展示素材.md)，支持在口播之间穿插录屏、案例和操作步骤。Apple Silicon Mac 新增随包中文字体注册与绘制自检，详见[安装与复测](docs/macOS.md)。
+
+支持[一句话创作](docs/M26.md)和[Vlog 自动复审与返修](docs/M27.md)。运行 `zhenxuv.cmd check` 核对 `natural26.version=M26.5` 和 `automation27.version=M27.4`。
 
 豆包工作优先适配 **MiniMax M4**，兼容 DeepSeek V4.1 Flash 和 Kimi K3.2 Flash。模型由用户在豆包工作中选择。详见[接入说明](docs/豆包工作本地安装.md)。
 
@@ -10,7 +12,7 @@
 
 选好素材后，可以直接说「帮我剪一条旅行短片，选题你来定」。宿主先用 `frame_flow auto` 传入原话和附件，看图后提交事实。详见[一句话创作的适用范围与验证方法](docs/M26.md)。
 
-**[1.3.10 版本说明](docs/1.3.10.md)** · Windows 默认免导入 · macOS Beta · GPL-3.0
+**[1.3.11 版本说明](docs/1.3.11.md)** · Windows 默认免导入 · macOS Beta · GPL-3.0
 
 [下载安装包](https://github.com/xjsbx8/zhenxuv/releases/latest) · [快速开始](#-快速开始) · [功能介绍](功能介绍.md) · [可选 MCP 连接器](#可选-mcp-连接器)
 
@@ -22,7 +24,7 @@ Windows 电脑版默认使用本地命令行。请在允许执行本机命令和
 
 ### 安装与验证
 
-1. 下载包含 `setup_local.py` 的 1.3.10 或更新版本，完整解压到有写入权限的独立目录，例如 `D:\APP\zhenxuv`。保留已有工程和安装。确认已安装 64 位 Python 3.12 或 3.11、FFmpeg 和 ffprobe。
+1. 下载包含 `setup_local.py` 的 1.3.11 或更新版本，完整解压到有写入权限的独立目录，例如 `D:\APP\zhenxuv`。保留已有工程和安装。确认已安装 64 位 Python 3.12 或 3.11、FFmpeg 和 ffprobe。
 2. 在解压目录打开 PowerShell，依次运行以下命令。首次安装需联网获取 Python 依赖。也可双击 `Install.cmd`。
 
 ```powershell
@@ -30,7 +32,7 @@ Windows 电脑版默认使用本地命令行。请在允许执行本机命令和
 .\zhenxuv.cmd check
 ```
 
-3. 返回 `mode=local_cli`、`software_version=1.3.10`、`version=M25.8`、`automation27.version=M27.4` 即表示本版命令行就绪。`connector_verified=false` 是正常结果。到这里即可开始剪辑，无需导入 JSON、填写环境变量或更改客户端设置。
+3. 返回 `mode=local_cli`、`software_version=1.3.11`、`version=M25.8`、`automation27.version=M27.4` 即表示本版命令行就绪。`connector_verified=false` 是正常结果。到这里即可开始剪辑，无需导入 JSON、填写环境变量或更改客户端设置。
 
 ### 第一次剪辑
 
@@ -77,7 +79,7 @@ Windows 需要跨版本复用连接时可使用[固定连接器](docs/固定连�
 
 > 请仅调用 zhenxuv 连接器的 frame_tools，action 选 list。返回 visible_count、total_count 和一个工具组名。若没有此连接器请直说，不读取文件或启动脚本。
 
-1.3.10 的专用入口默认展示 5 个工具，共 70 个。自行展开工具组后可见数量会变化。本机自检仅验证本地服务，宿主连接需要完成第 2、3 步。找不到 STDIO、使用旧配置或更换路径时，见[豆包工作排查指南](docs/Doubao.md)。
+1.3.11 的专用入口默认展示 5 个工具，共 70 个。自行展开工具组后可见数量会变化。本机自检仅验证本地服务，宿主连接需要完成第 2、3 步。找不到 STDIO、使用旧配置或更换路径时，见[豆包工作排查指南](docs/Doubao.md)。
 
 ---
 
@@ -91,7 +93,7 @@ Windows 需要跨版本复用连接时可使用[固定连接器](docs/固定连�
 
 > 参考我发你的这条优秀作品，学习它的剪辑节奏、构图和情绪表达，用我的素材重新创作一条。
 
-1.3.10 实拍与录屏/图片多层混剪（统一入口自动分流，先看预审再出一版）：
+1.3.11 实拍与录屏/图片多层混剪（统一入口自动分流，先看预审再出一版）：
 
 > 用我的口播实拍、这几段录屏和截图，参考我发的教学片剪一条竖屏短片。讲到操作时核对我的画面，保留真实结果和原声，注意保护隐私。先看关键帧和视觉复审提示，确认后只出一版。
 
@@ -116,7 +118,7 @@ Windows 需要跨版本复用连接时可使用[固定连接器](docs/固定连�
 | 案例 | 看点 | 案例文档 |
 | --- | --- | --- |
 | 真人口播精剪 | 去除重复、卡词、停顿，智能运镜 | [真人口播精剪与人物抠像](docs/真人口播精剪与人物抠像.md) · [M15.4](docs/M15.4.md) · [M15.5](docs/M15.5.md) |
-| 旅行实拍连续换景（1.3.10） | 横屏参考片、自动选择主体、运动复审 | [使用说明](docs/M22.4.md) |
+| 旅行实拍连续换景（1.3.11） | 横屏参考片、自动选择主体、运动复审 | [使用说明](docs/M22.4.md) |
 | 多层创作与视觉复审（1.1.2） | `frame_flow` 统一入口、口播/录屏/文档多层编排、全片节奏留白、同帧试改视觉复审 | [1.1.2 版本说明](docs/1.1.2.md) · [M21.1](docs/M21.1.md) · [M21.2](docs/M21.2.md) · [M21.8](docs/M21.8.md) |
 | 真人参考片 × 口播 | 原话标题、截图对象核对与原句绑定、多图对比、重复结论与未完句检查 | [1.1 标准流程](docs/1.1.md) · [1.1.1 版本说明](docs/1.1.1.md) · [M18.7](docs/M18.7.md) · [M18.8](docs/M18.8.md) |
 | AI 工具教学 | 口播与录屏语义同步、成品前置 | [M11.9 操作教程与真人表演编导](docs/M11.9.md) · [M16.5](docs/M16.5.md) |
@@ -172,7 +174,7 @@ Windows 需要跨版本复用连接时可使用[固定连接器](docs/固定连�
   - **截图核对与对象绑定**：在 `m18_observe` 的 `screens` 中按顺序传入最多 24 张 JPG/PNG（编号 `P01`–`P24`）；核对实图与摘要（`digests20`）后，在 `m18_preview` 顶层 `objects20` 中登记对象来源、身份、共同维度与前后状态（`before`/`step`/`after`），或用唯一口播原句 `quote` / `brief.evidence` 绑定截图，降低改稿错位。支持单图 `rect` 裁切与 `highlight` 高亮、双图同屏对比、三图「原图 / 过程 / 成品」展示（至少 1.2 秒）及可靠对齐时的滑动揭示；对比标签取自 `label` 或 `heading19`。
   - **保留证据与原声**：有合适演示素材时保留口播原声并自动寻找示范入点；缺少可靠动作时保留原镜头、不凭空补图；支持 RVM 人物与原景分层、10 层 Z 轴分层与可组合语义动作。
   - **版式切换**：`brief.presentation` 默认 `"auto"`（1.1 标准流程），传 `"classic"` 可沿用 M19 旧版式；普通 `scan/direct`、剪映草稿与既有导出保持原流程。
-  - **1.1.1 起的选镜与空间修正（1.3.10 继续生效）**：自动选镜检查分句置信度、未完句、重复结论与收尾依据；参考片按原声逐词对齐，解码预取与源素材分析并行；图片对比纳入对象来源、身份与前后状态核对，支持跨镜头跟踪、多图空间组织、摄影机运动、材质与阅读时间控制。没有可靠语音时不补写对白，依据不足时保留实拍或提示复核（详见 [docs/1.1.1.md](docs/1.1.1.md)）。
+  - **1.1.1 起的选镜与空间修正（1.3.11 继续生效）**：自动选镜检查分句置信度、未完句、重复结论与收尾依据；参考片按原声逐词对齐，解码预取与源素材分析并行；图片对比纳入对象来源、身份与前后状态核对，支持跨镜头跟踪、多图空间组织、摄影机运动、材质与阅读时间控制。没有可靠语音时不补写对白，依据不足时保留实拍或提示复核（详见 [docs/1.1.1.md](docs/1.1.1.md)）。
 - **M18.8 连续表演编排增强**：支持六维素材潜力分析与同句重拍聚类（`retake_clusters`）、九类手势「起势→峰值→收势」三阶段识别、人-手-商品跟踪（含 4.5s 遮挡重识别）、2–6 步连续动作链编排与空间互动文字；相关增强需在有效手势/情绪证据下触发，详见 [M18.8](docs/M18.8.md)。另有 M18.9/M18.10 实验版对话组合与自动候选逻辑，其边界与未验证项见 [M18.10](docs/M18.10.md)。
 
 ### 04 · 声音与音乐
@@ -253,7 +255,7 @@ flowchart TD
    - `Install-SDK.cmd`：剪映草稿支持（安装到 `.venv`），安装后重新生成 MCP 配置并重启宿主；实机打开、编辑与导出另需兼容的剪映客户端。
    - `Open-Editor.cmd`：打开专业剪辑编辑器（需 Node.js 22+、FFmpeg、Chrome 或 Edge）。
    - 录屏文字与隐私预检：启用 Windows OCR 对应语言包，允许程序访问本地临时图；OCR 被拒绝时先排查系统权限与语言包。
-   - 中文字体：`fonts/` 已内置 Noto Sans SC、Noto Serif SC（SIL OFL-1.1），无需另装即可用于 1.3.10 排版流程。
+   - 中文字体：`fonts/` 已内置 Noto Sans SC、Noto Serif SC（SIL OFL-1.1），无需另装即可用于 1.3.11 排版流程。
 4. 本地命令行自检通过即可使用。仅使用 MCP 时需要按对应宿主的步骤接入。
 
 </details>
@@ -261,7 +263,7 @@ flowchart TD
 <details>
 <summary><b>macOS 安装（Beta）</b></summary>
 
-> 本版包含 Apple Silicon 原生组件，已在 Windows 上核对 Mach-O 架构、动态库导出及模拟 Darwin 分支的 MCP 参数，尚未在 Mac 上实机执行验收；Intel Mac 没有预编译件。详见 [docs/macOS.md](docs/macOS.md)。
+> 本版包含 Apple Silicon 原生组件。本版在 Windows 做离线回归，字体适配仍待 Mac 实机复测。Intel Mac 没有预编译件。详见 [docs/macOS.md](docs/macOS.md)。
 
 1. 解压到可写目录，在终端进入包含 `Run.sh` 的目录（使用 `zsh` 调用脚本，不依赖解压工具保留执行位）。使用原生 Python 3.11 或 3.12，安装带 `libx264`、AAC、`zscale`、`tonemap`、`avfoundation` 的 FFmpeg 和 ffprobe；包内已内置 Noto Sans SC / Noto Serif SC，也可按需安装 JetBrains Mono。
 2. 依次执行（SDK 与 AI 依赖分别安装到 `.venv`、`.ai`，需要网络）：
@@ -273,7 +275,9 @@ flowchart TD
    zsh Run.sh config
    ```
 
-   需要本地重建原生组件时，先安装 Xcode 命令行工具，再运行 `zsh native/macos/build.sh`。
+   `verify` 现在按出片路径校验两款随包字体，并分别绘制中文。首次安装保留根目录的 `fonts/` 即可，无需复制到 `runtime/fonts/`。若输出 `hdr_filters_ready: false`，可安装 `brew install ffmpeg-full` 再验证。
+
+   Mac 使用 `zsh Run.sh doubao` 自检豆包工作，使用 `.venv/bin/python -B zhenxuv_cli.py check` 自检本地 CLI。`Install.cmd`、`Connect-Stable.cmd`、`setup_local.py` 和 `connect_stable.py` 仅供 Windows 使用。需要本地重建原生组件时，先安装 Xcode 命令行工具，再运行 `zsh native/macos/build.sh`。
 3. 豆包工作请运行 `zsh Run.sh doubao`，再按[可选 MCP 连接器](#可选-mcp-连接器)启用并验证。Codex 运行 `zsh Run.sh connect` 后重启宿主。移动目录后重新生成配置。
 4. 平台差异与本地草稿写入：macOS 使用 CoreText、Vision、VideoToolbox（Windows 为 GDI、系统 OCR、D3D11VA），换行、字宽、OCR 结果与硬解性能可能不同，可设 `FRAME_HDR_DECODE=cpu` 比对色彩；Mac 录屏需授予录屏权限，目前仅支持单屏。Mac 向本地剪映副本写入草稿需先关闭剪映，并明确指定已存在的草稿根目录：`zsh Run.sh install-local "/完整路径/可编辑草稿" "/完整路径/草稿根目录"`（只新建副本；客户端打开、修改、导出需另行验证）。
 
@@ -342,7 +346,7 @@ Windows 默认按[免导入步骤](#豆包工作接入)安装。需要注册工�
 | 中文口播自动分句 | 教程默认读取本机 Faster-Whisper `small`。安装 Python 包后还需预先准备权重。离线识别读取当前用户的 Hugging Face 模型缓存；请用同一系统用户安装依赖与启动宿主 |
 | 录屏文字与隐私预检 | 启用 Windows OCR 对应语言，允许程序访问本地临时图。OCR 被拒绝时先排查系统权限与语言包（macOS 使用 Vision） |
 | 剪映草稿 | 运行 `Install-SDK.cmd`，安装后重新生成 MCP 配置并重启宿主。实机打开、编辑和导出另需兼容的剪映客户端并单独验证 |
-| 中文视觉包装 | 包内 `fonts/` 已附 Noto Sans SC 与 Noto Serif SC（[黑体 OFL](fonts/OFL.txt) / [宋体 OFL](fonts/OFL-Serif.txt)）。1.3.10 流程会校验字体、授权与字符清单：标题缺宋体字形时使用已核验黑体或放弃强调，正文缺字提示修改。使用其他字体时请确认已获授权，避免方框或截断 |
+| 中文视觉包装 | 包内 `fonts/` 已附 Noto Sans SC 与 Noto Serif SC（[黑体 OFL](fonts/OFL.txt) / [宋体 OFL](fonts/OFL-Serif.txt)）。1.3.11 流程会校验字体、授权与字符清单：标题缺宋体字形时使用已核验黑体或放弃强调，正文缺字提示修改。使用其他字体时请确认已获授权，避免方框或截断 |
 | 内置本地自检 | 在 Windows 安装 AI 依赖后可运行 `.ai\Scripts\python.exe -B verify_platform.py`；macOS 运行 `zsh Run.sh verify`（核对工具集数量/schema 摘要、中文绘字、OCR、音画帧数与色彩标记等，使用合成信号，不含真实转写或剪映客户端） |
 
 </details>
@@ -393,11 +397,11 @@ Windows 默认按[免导入步骤](#豆包工作接入)安装。需要注册工�
 
 ## MCP 开发文档
 
-- **传输与入口**：本地 stdio MCP 服务，入口 `agent.py`（以 `python -B -u agent.py` 启动），由宿主客户端启动；`serverInfo` 为 `name: zhenxuv`、`version: 1.3.10`。
+- **传输与入口**：本地 stdio MCP 服务，入口 `agent.py`（以 `python -B -u agent.py` 启动），由宿主客户端启动；`serverInfo` 为 `name: zhenxuv`、`version: 1.3.11`。
 - **工具数量**：共 70 个 MCP 工具（含 `frame_flow` 多步调度与 `frame_dedup` 按需去重）。首屏工具数：`core`（标准）27 个、`flash` 11 个（豆包工作使用紧凑适配时首屏为 5 个）、`minimax-m4` 5 个、`full` 全量 70 个。`功能介绍.md` 的工具索引表列出 68 个条目，未单列 `frame_dedup`、`frame_flow`，以运行时实测 70 个为准。
 - **按需展开**：通过 `frame_tools` 的 `help`、`list`、`expand`、`collapse` 获取文字说明或展开分组（如 `group="audio"`、`group="all"`）。
 - **工作流调度**：普通与 Flash 模式均可通过 `frame_flow` 查询工具、预检和执行多步任务。
-- **1.3.10 统一任务入口 `frame_flow`（不增加工具总数）**：新任务优先用 `frame_flow` 的 `route` 检查分流，确认后用 `create` 提交。顶层可传 `speakers`（主拍片段）、`screens`（辅助录屏/视频或图片静帧，支持混合）、可选 `reference` 与 `skill_path`（电商可传本轮 `user_request`）；运行中只传 `job` 调用 `create` 等待与推进，预审核对后按返回提示进入 `m18_perform` 传 `approved=true` 导出。普通入口的原生参数放在 `args_json` 中传入，不与顶层字段重复。输入存在证据冲突时会提示处理，不会默默丢弃。详见 [M21.1](docs/M21.1.md)、[M21.2](docs/M21.2.md)。
+- **1.3.11 统一任务入口 `frame_flow`（不增加工具总数）**：新任务优先用 `frame_flow` 的 `route` 检查分流，确认后用 `create` 提交。顶层可传 `speakers`（主拍片段）、`screens`（辅助录屏/视频或图片静帧，支持混合）、可选 `reference` 与 `skill_path`（电商可传本轮 `user_request`）；运行中只传 `job` 调用 `create` 等待与推进，预审核对后按返回提示进入 `m18_perform` 传 `approved=true` 导出。普通入口的原生参数放在 `args_json` 中传入，不与顶层字段重复。输入存在证据冲突时会提示处理，不会默默丢弃。详见 [M21.1](docs/M21.1.md)、[M21.2](docs/M21.2.md)。
 - **真人参考片创作流（不增加工具总数）**：通过 `frame_flash` 的 `m18_observe`（传 `speakers`、`reference`、`skill_path` 与可选 `screens`，运行中用 `wait` 查询）→ `m18_preview`（传观察任务 `job` 与原 Skill；省略 `shots` 自动编排，并在顶层 `objects20` 登记已核对的图片对象，或用 `brief.evidence` 按原句绑定截图）→ `m18_perform`（确认预审后传 `job`、同一 Skill 与 `approved=true`；手动模式传回相同 `shots`）执行。素材、字体或分镜变化需重新核对。以下为 `m18_preview` 部分字段示意（另需传 `action`、`job`、`skill_path`，摘要值取自观察结果 `digests20`，编号与原话须换成本次工程真实内容）：
 
   ```json
@@ -426,7 +430,7 @@ Windows 默认按[免导入步骤](#豆包工作接入)安装。需要注册工�
 
 ## 性能测试
 
-> 1.3.10 验证范围（引自 [docs/1.3.10.md](docs/1.3.10.md)、[M26](docs/M26.md) 与 [M27](docs/M27.md)）：本版验证以离线逻辑与代理画面测试为主，**离线验证不能替代真实素材与宿主实测，离线回归不代表实机提速**。自动复审主要检查换景内部切点与开头补时，不能保证所有普通剪切和语义都合格；方向复核中的相对倒置风险不证明绝对方向（单一场景、低纹理、反射或创意倒拍仍需核图）。M27.4 的 `wall_seconds` 从首次任务入口起算，不含首次任务之前的安装、`check` 与模型操作。本轮云端实测（Linux 环境）：`zhenxuv_cli.py check` 返回 `mode=local_cli`、`software_version=1.3.10`、底层 `version=M25.8`、`natural26.version=M26.5`、`automation27.version=M27.4`（`sfx=false`），`model_adapter.preferred=minimax-m4`；MCP `tools/list` 实测 `core` 27 / `flash`（Codex）11 / `minimax-m4` 5 / `full` 70（豆包客户端名默认首屏 5 个）；M26–M27、模型适配与 M25.8 相关单元测试 **100/100 通过**（14.33 秒，纯本地逻辑与代理画面测试，非端到端整片计时）。豆包工作各模型的实机剪辑表现、首次完整耗时与 macOS 实机均待验收。Windows 的 `.cmd` 安装脚本需在 Windows 实机运行。
+> 1.3.11 验证范围（引自 [docs/1.3.11.md](docs/1.3.11.md)、[M26](docs/M26.md) 与 [M27](docs/M27.md)）：本版验证以离线逻辑与代理画面测试为主，**离线验证不能替代真实素材与宿主实测，离线回归不代表实机提速**。自动复审主要检查换景内部切点与开头补时，不能保证所有普通剪切和语义都合格；方向复核中的相对倒置风险不证明绝对方向（单一场景、低纹理、反射或创意倒拍仍需核图）。M27.4 的 `wall_seconds` 从首次任务入口起算，不含首次任务之前的安装、`check` 与模型操作。Windows 本地验证范围见[版本说明](docs/1.3.11.md)。豆包工作各模型的实机表现及新版 Mac 原生绘制仍待复测。
 >
 > 历史离线验证（引自 [docs/1.3.8.md](docs/1.3.8.md) 与 [M25.6](docs/M25.6.md)）：豆包工作入口短任务曾由 **4 次调用降至 2 次**（统计范围为观察至预审，不含能力查询和正式导出；**缩短调用链不代表耗时减半**）。
 >
@@ -465,7 +469,7 @@ Windows 默认按[免导入步骤](#豆包工作接入)安装。需要注册工�
 
 ## 平台兼容性
 
-1.3.10 沿用 Windows 本地命令行免导入流程（`Run.cmd local-install` 后 `zhenxuv.cmd check`，核对 `software_version=1.3.10`、`natural26.version=M26.5`、`automation27.version=M27.4` 与底层 `version=M25.8`），本地自检与 M26/M27 单元测试已通过（详见 [docs/1.3.10.md](docs/1.3.10.md) 与 [本地安装说明](docs/豆包工作本地安装.md)）。豆包工作优先适配 **MiniMax M4**，保留 DeepSeek V4.1 Flash 与 Kimi K3.2 Flash 紧凑配置（见 [模型适配说明](docs/豆包工作模型适配.md)）；模型由宿主选用，命令行未收到模型字段时采用 M4 适配策略，不能据此断定实际运行模型。免导入模式要求桌面宿主具备本机命令与文件读写权限，不会自动注册永久工具；剪映草稿 SDK 与部分模型需另行安装或下载。豆包工作各模型实机表现、首次完整耗时与 macOS（**Beta**）均待实机验收。历史实拍验证见 [docs/1.1.3.md](docs/1.1.3.md) 与 [docs/1.1.2.md](docs/1.1.2.md)。
+1.3.11 沿用 Windows 本地命令行免导入流程（`Run.cmd local-install` 后 `zhenxuv.cmd check`，核对 `software_version=1.3.11`、`natural26.version=M26.5`、`automation27.version=M27.4` 与底层 `version=M25.8`），本地自检与 M26/M27 单元测试已通过（详见 [docs/1.3.11.md](docs/1.3.11.md) 与 [本地安装说明](docs/豆包工作本地安装.md)）。豆包工作优先适配 **MiniMax M4**，保留 DeepSeek V4.1 Flash 与 Kimi K3.2 Flash 紧凑配置（见 [模型适配说明](docs/豆包工作模型适配.md)）；模型由宿主选用，命令行未收到模型字段时采用 M4 适配策略，不能据此断定实际运行模型。免导入模式要求桌面宿主具备本机命令与文件读写权限，不会自动注册永久工具；剪映草稿 SDK 与部分模型需另行安装或下载。豆包工作各模型实机表现、首次完整耗时与 macOS（**Beta**）均待实机验收。历史实拍验证见 [docs/1.1.3.md](docs/1.1.3.md) 与 [docs/1.1.2.md](docs/1.1.2.md)。
 
 | 平台 | 状态 | 说明 |
 | --- | --- | --- |
@@ -671,9 +675,10 @@ Flash 模式用原 `job` 查询或继续等待；教程流程用原 `project` �
 | --- | --- |
 | [功能介绍](功能介绍.md) | 按任务选择入口、从素材到交付与 70 个 MCP 工具索引 |
 | [案例成片展示](docs/showcase/README.md) | 真实成片与封面的展示位、文件约定 |
-| [macOS](docs/macOS.md) | 帧序 1.3.10 双平台安装与验收（Windows / macOS） |
+| [macOS](docs/macOS.md) | 帧序 1.3.11 双平台安装与验收（Windows / macOS） |
 | [M18](docs/M18.md) | M18.1–M18.2　场景化多图层合成与参考片逆向创作 |
 | [M18.7](docs/M18.7.md) | M18.4–M18.7　真人口播创作流程与字段 |
+| [1.3.11](docs/1.3.11.md) | [口播与画面分工](docs/M28-表达与画面分工.md) · [短口播编排](docs/M28.4-短口播与展示素材.md) · [Mac 字体验证](docs/macOS.md) |
 | [1.3.10](docs/1.3.10.md) | [自主选题](docs/M26.md) · [换景复审、返修与耗时追踪](docs/M27.md) |
 | [1.3.9](docs/1.3.9.md) | [动态主体换景与视觉复审](docs/M25.8.md) |
 | [1.3.8](docs/1.3.8.md) | [默认免导入与预审优化](docs/M25.6.md) |
@@ -692,7 +697,7 @@ Flash 模式用原 `job` 查询或继续等待；教程流程用原 `project` �
 | [M21.7](docs/M21.7.md) | M21.7　全片创意编排与审美控制 |
 | [M21.8](docs/M21.8.md) | M21.8　成片视觉复审与自主返修 |
 | [1.1.1](docs/1.1.1.md) | 1.1.1　历史版本说明与验证范围 |
-| [1.1](docs/1.1.md) | 1.3.10　真人口播参考片标准流程与参数示例（新版排版） |
+| [1.1](docs/1.1.md) | 1.3.11　真人口播参考片标准流程与参数示例（新版排版） |
 | [M19](docs/M19.md) | M19.1–M19.2　历史排版说明（旧版参考，当前以 1.1 标准流程为准） |
 | [M18.10](docs/M18.10.md) | M18.9 + M18.10　对话组合与自动候选实验版（含验证边界） |
 | [M18.8](docs/M18.8.md) | M18.8　表演理解与连续视觉编导引擎增强说明 |

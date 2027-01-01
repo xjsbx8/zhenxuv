@@ -53,7 +53,7 @@ def transfer(data,role):
     return dict(demo=c['id'],reason=data['examples'][c['id']]['explain'],seen=purpose,why=WHY[role]+'。'+purpose,reference_frames=c.get('duration_frames') or 30)
 WHY=dict(hook='先听反常判断，把悬念交给下一句',question='保留完整提问，让下一句有回应对象',answer='接住前句反问，保留真实回答节奏',detail='回到现场细节，解释人物为什么会这样选择',turn='保留作出决定的原声，承接前面展示',reveal='量化回答前面的疑问，不能先泄露结果',payoff='保留当事人反应，让结果自然落地',flow='沿用原声顺序，补齐上下文')
 
-def plan(data,brief):
+def plan(data,brief,policy=None):
     import editor206
     corrections=brief.get('corrections',{})
     if not isinstance(corrections,dict) or len(corrections)>80 or any(not isinstance(v,str) or not k or len(k)>18 or len(v)>18 for k,v in corrections.items()):raise ValueError('校字仅接受短词映射')
@@ -69,6 +69,10 @@ def plan(data,brief):
             pool.append(row);by[take,j]=row; tokens.update(words(t))
     if not any(t['lines'] for t in data['takes'].values()):
         return editor206.silent_plan(data,duration)
+    prefs=(policy or {}).get('editorial28')
+    if prefs is not None:
+        import editorial28
+        editorial28.annotate(pool,data,prefs)
     if brief.get('presentation','auto')=='auto' and not brief.get('evidence') and not brief.get('motion20'):
         if data.get('screens212'):
             import screen212,creative213
@@ -98,9 +102,14 @@ def plan(data,brief):
         return 1.6*(editor206.visual(take,x['j'])[0]-.5)+action+min(1,float(strength or 0)/100)+.45*min(2,len(words(x['t']).intersection(common))) - .22*x['cost']
     def options(x):
         t=x['t']; y=after(x); nxt=y['t'] if y else ''
+        reading=x.get('editorial28',{})
+        if reading.get('pair') and y:
+            yield 'hook',3.2+reading['weight']
+        if by.get((x['take'],x['j']-1),{}).get('editorial28',{}).get('pair'):
+            yield 'turn',3.1
         if len(t)<3 or match('逐字稿|字幕由|感谢观看|点赞关注',t):return
         if match(hook,t) or match(question,t) or x['j']==0:
-            yield 'hook',3*match(hook,t)+2*match(question,nxt)+1.2*(x['cost']<=3.5)+.6*match('没|不|最',t)
+            yield 'hook',3*match(hook,t)+2*match(question,nxt)+1.2*(x['cost']<=3.5)+.6*match('没|不|最',t)+reading.get('weight',0)
         if match(question,t):yield 'question',3+match('没|还|不',t)
         if match(r'不看|喜欢就|不用|对呀|我就|当然|我喜欢|我想|没关系|我觉得',t):yield 'answer',2+match('就|不',t)
         if match(detail,t):yield 'detail',2.3+match('看|是|像',t)+match('喜欢|圆梦|我想',nxt)
@@ -118,6 +127,7 @@ def plan(data,brief):
                 if not seq and role!='hook':continue
                 if seq:
                     prior,prev=seq[-1]
+                    if prev.get('editorial28',{}).get('pair') and after(prev)!=x:continue
                     if order.index(role)<=order.index(prior):continue
                     if role=='question' and (x['take']!=prev['take'] or x['j']!=prev['j']+1):continue
                     if role=='answer' and (prior not in ('hook','question') or after(prev)!=x):continue
@@ -141,7 +151,7 @@ def plan(data,brief):
             key=entry[1][-1][0] if entry[1] else ''
             if bins[key]<12:best.append(entry);bins[key]+=1
         seqs=best
-    score,seq,cost=max(seqs,key=lambda p:p[0])
+    score,seq,cost=max((p for p in seqs if not p[1] or not p[1][-1][1].get('editorial28',{}).get('pair')),key=lambda p:p[0])
     retake,ranking=editor206.select(data,pool,duration)
     if retake and len(ranking)>1:
         seq=[(editor206.role(data['takes'][x['take']],x),x) for x in retake]
@@ -158,6 +168,7 @@ def plan(data,brief):
         for x in sorted(pool,key=lambda x:(-scores[x['take']],x['take'],x['j'])):
             if seq and after(seq[-1][1])!=x:break
             if cost+x['cost']>duration:break
+            if x.get('editorial28',{}).get('pair') and (not after(x) or cost+x['cost']+after(x)['cost']>duration):break
             seq.append(('flow',x));cost+=x['cost']
     shots=[]
     for i,(role,x) in enumerate(seq):

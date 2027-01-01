@@ -106,7 +106,7 @@ def caption_check(e):
                         ww,hh=s['box'][2:]
                         s.update(cx=x,cy=y,box=[round(x-ww/2),round(y-hh/2),ww,hh])
                     return dict(before=old,after=[x,y],rise=dy,verified=verified(),action='等比平移近景，字幕与面部留出间隔')
-    if e.get('direction208'):
+    if e.get('direction208') or e.get('spine284'):
         # Reserve a second reading band in negative space. No relaxation of collision tests.
         candidates.extend((x,y) for y in (1510,1524,216,240,264,288,312) for x in range(300,781,24))
     for x,y in sorted(candidates,key=lambda p:sum(1.5*abs(p[0]-a)+abs(p[1]-b) for a,b in old)):
@@ -115,7 +115,7 @@ def caption_check(e):
             w,h=s['box'][2:]
             s.update(cx=x,cy=y,box=[round(x-w/2),round(y-h/2),w,h])
         return dict(before=old,after=[x,y],verified=verified(),action='整镜字幕避开可见人脸、手指和已读到文字的实物')
-    if e.get('performance215') and not title and not e.get('layers'):
+    if (e.get('performance215') or e.get('spine284')) and not title and not e.get('layers'):
         # Tight close-ups can leave only a short clean band to one side.
         def refit(s,size):
             spec=dict(s,size=size,smoke11=False)

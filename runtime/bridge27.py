@@ -126,13 +126,16 @@ def compact_result(out):
     paths=out.get('review_files',[])
     if not paths:return out
     from pathlib import Path
-    details={key:out[key] for key in ('review258','visual_review','decision263','review') if out.get(key)}
+    details={key:out[key] for key in ('review258','visual_review','decision263','review','review28') if out.get(key)}
     if len(json.dumps(details,ensure_ascii=False))<1800:return out
     target=Path(paths[0]).parent/'evidence27.json'
     try:
         with target.open('x',encoding='utf8') as f:json.dump(details,f,ensure_ascii=False,indent=2)
     except OSError:return out
     summary={k:v for k,v in out.items() if k not in details}
+    if 'review28' in details:
+        import editorial28
+        summary['review28']=editorial28.summary(details['review28'])
     summary['evidence27']=str(target)
     summary['decisions27']=[{k:v for k,v in r.items() if k in ('id','method','reason','declined')}
                             for r in details.get('visual_review',[])]

@@ -36,7 +36,7 @@ def text_bands(events,index):
     # Share only a corroborated band between adjacent sentences on the same take.
     local=[(e.get('_tracking_rows') or [{}])[0].get('source_text22') for e in events]
     for i,e in enumerate(events):
-        prior=index['takes'][e['take']].get('source_text22')
+        prior=None if e.get('insert284') else index['takes'][e['take']].get('source_text22')
         near=[local[j] for j,q in enumerate(events) if local[j] and q['take']==e['take']
               and abs(q['first']-e['first'])<=2 and q.get('performance215')]
         band=local[i] or prior

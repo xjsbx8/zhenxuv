@@ -8,8 +8,8 @@ HELP=('先用 frame_flow(action="capabilities",scene="vlog") 简查。无口播�
 
 def compact(cap):
     v=cap['vlog23']
-    import bridge27,kimi_flash
-    return dict(model_adapter=kimi_flash.summary(),automation27=bridge27.capabilities(),natural26=cap.get('natural26'),version=cap['version'],software_version=cap['software_version'],
+    import bridge27,kimi_flash,editorial28
+    return dict(model_adapter=kimi_flash.summary(),editorial28=editorial28.capabilities(),automation27=bridge27.capabilities(),natural26=cap.get('natural26'),version=cap['version'],software_version=cap['software_version'],
                 vlog23={k:v[k] for k in ('action','phases','scope','sfx','format')},
                 limits=dict(files=32,lines=[3,16],chars_per_line=26,request=600,observations=36),
                 next=HELP+'一句话创作用 action=auto，附本次原片及原话，按 next255 续接。')
@@ -28,6 +28,9 @@ def hint(data,action='vlog'):
                    'prepared':'finish','indexed':'direct'}[status]
             if phase=='m18_perform' and not data.get('aesthetic_audit',{}).get('passed'):
                 data['next255']={'decision':'revise','reason':'先按审片结果返修'}
+                if data.get('review284') and data.get('observe_job'):
+                    data['next255'].update(action='create',phase='m18_preview',job=data['observe_job'],
+                        reason=data['review284']['next'] if data['review284']['missing'] else '核对审片问题，沿用观察任务返修')
             else:
                 data['next255']=dict(base,phase=phase,requires_review=True,
                     requires_consent=phase in ('m18_perform','finish','direct'))

@@ -5,14 +5,39 @@ ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT/'runtime'))
 def check(ok,why):
     if not ok: raise RuntimeError(why)
+def check_fonts(motion,np):
+    fonts,fallback=motion.render_fonts()
+    lib=motion.native()
+    proof={}
+    for name,flag in [('sans',1),('serif',3)]:
+        if name in fallback:
+            continue
+        mask=np.zeros((160,960),np.uint8)
+        check(lib.glyph(mask.ctypes.data,960,160,'帧序 106',72,600,flag)>0 and mask.any(),'glyph '+name)
+        proof[name]=hashlib.sha256(mask.tobytes()).hexdigest()
+    if sys.platform=='darwin':
+        check('serif' in proof and proof['sans']!=proof['serif'],'Mac 衬线字形与黑体未区分')
+    return dict(fonts=fonts,font_fallback=fallback,font_glyphs=proof)
+
 def main():
     import host,live_media as lm,motion,voice,cv2 as cv,numpy as np,av
     result={'platform':sys.platform,'av':av.__version__}
+    result.update(check_fonts(motion,np))
+    if host.darwin():
+        import media_color
+        tools=media_color.binaries()
+        filters,_=media_color.capabilities(tools)
+        missing=sorted({'zscale','tonemap'}-filters)
+        result.update(ffmpeg=tools[0][0],hdr_filters_ready=not missing)
+        if missing:
+            warning='FFmpeg 缺少 '+', '.join(missing)+'，HDR 流程不可用。可安装 brew install ffmpeg-full 后重新运行 zsh Run.sh verify。'
+            result['hdr_warning']=warning
+            print(warning,file=sys.stderr)
     for profile in ('core','flash','minimax-m4','kimi-flash','full'):
         requests=[dict(jsonrpc='2.0',id=1,method='initialize',params=dict(protocolVersion='2024-11-05',capabilities={},clientInfo=dict(name='verify',version='1'))),dict(jsonrpc='2.0',method='notifications/initialized'),dict(jsonrpc='2.0',id=2,method='tools/list',params={})]
         proc=sp.run([sys.executable,'-B','-u',ROOT/'agent.py'],cwd=ROOT,input=''.join(json.dumps(v)+'\n' for v in requests),capture_output=True,encoding='utf8',env=dict(os.environ,FRAME_TOOL_PROFILE=profile),check=True,timeout=45)
         init,tools=[json.loads(line)['result'] for line in proc.stdout.splitlines()]
-        check(init['serverInfo']['version']=='1.3.10','MCP version')
+        check(init['serverInfo']['version']=='1.3.11','MCP version')
         schema={k['name']:k['inputSchema'] for k in tools['tools']}
         check('frame_flash' in schema,'frame_flash')
         result[profile]=[len(schema),hashlib.sha256(json.dumps(schema,sort_keys=True).encode()).hexdigest()]
@@ -24,10 +49,6 @@ def main():
         pcm=np.fromfile(td/'out.f32','<f4')
         check(len(pcm)==96000 and np.isfinite(pcm).all() and abs(pcm).max()>.0001,'voice')
         result['samples']=len(pcm)//2
-        lib=motion.native()
-        result['fonts']=motion.active_fonts()
-        mask=np.zeros((160,960),np.uint8)
-        check(lib.glyph(mask.ctypes.data,960,160,'帧序 106',72,600,1)>0 and mask.any(),'glyph')
         img=np.zeros((220,960,3),np.uint8)
         cv.putText(img,'VIDEO 106',(60,145),cv.FONT_HERSHEY_SIMPLEX,3,(255,255,255),6)
         (td/'1.jpg').write_bytes(cv.imencode('.jpg',img)[1])

@@ -8,7 +8,8 @@ adapter=None
 reported=False
 M4=re.compile(r'(?<![a-z0-9])mini[- _]?max[- _/]*m4(?![a-z0-9]|[.]\d)',re.I)
 M4_GUIDE=('帧序 M27.4 · 豆包工作 MiniMax M4 优先适配。剪辑先用 frame_flow，action=auto，'
-          '只传用户原话 user_request 和本轮指定主素材 speakers，另有录屏或参考片才加 screens、reference。'
+          '传用户原话 user_request 和本轮指定主素材 speakers，录屏、样片放 screens，参考片放 reference。'
+          '短口播看 narrative284，自动预审省略 shots，歧义只补一次画面事实，按 review284 核对。'
           '只看方案用 route。不要查源码、模型文件或发布页。'
           'Vlog 核图后按 submit27 一次提交可见事实与备选。running 只按 next255 查询原 job。'
           '不重建工程，不编造素材。proof 核对实际图和 issues254，获用户授权后才能用当前 revision 导出。'
@@ -63,7 +64,7 @@ def summary():
 def present(spec,compact):
     name=spec['name']
     if name=='frame_flow' and compact and adapter==PREFERRED:
-        return dict(spec,description='剪辑首选 auto。传 user_request 原话和 speakers 文件路径数组。route 只看方案。'
+        return dict(spec,description='剪辑首选 auto。传 user_request 原话和 speakers 文件路径数组，录屏、展示素材放 screens，按 narrative284 核实画面。route 只看方案。'
             '续接原 job，MCP 的 args_json 传 JSON 字符串。未获授权不导出。其他 action 见参数枚举。')
     if name=='frame_flash':
         schema=spec['inputSchema']

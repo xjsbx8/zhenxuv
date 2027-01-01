@@ -1,0 +1,5 @@
+# Integrity-checked assets must match the published bytes on every platform.
+/skills/production26.md text eol=lf
+/fonts/*.txt text eol=lf
+*.sh text eol=lf
+*.command text eol=lf

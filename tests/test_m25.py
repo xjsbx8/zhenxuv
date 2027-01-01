@@ -127,7 +127,7 @@ class Choose(unittest.TestCase):
         self.assertEqual(load(80),c.fatigue(dict(shot,at=1080),[dict(busy,at=1000)],'reflect',75))
     def test_report(self):
         a=creative21.capabilities(SimpleNamespace(TOOL_GROUPS={},tools={}))
-        self.assertEqual(a['software_version'],'1.3.10')
+        self.assertEqual(a['software_version'],'1.3.11')
         self.assertEqual(a['version'],'M25.8')
         self.assertFalse(a['choice25']['sfx'])
     def test_pressure(self):

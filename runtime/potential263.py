@@ -9,7 +9,7 @@ def open_topic(raw):
     return not re.search(r'主题|选题|围绕|关于|想表达|想讲|想说|讲述|表现出|讲讲|突出|展现|重点是|文案|定稿|标题|开头说|岁|[「“《"]',raw)
 
 def observe(req,cards):
-    import direct26
+    import direct26,editorial28
     row=direct26.FORMAT['observations'][0]
     fields={'role','meaning','line','pressure','feeling'}
     facts={k:v for k,v in row.items() if k not in fields}
@@ -26,7 +26,8 @@ def observe(req,cards):
                 guide='先看所有观察图，寻找动作前后、同一细节的变化、反差或空白。facts 只写一次。'
                 'ideas 从不同证据提出两三个不同观众处境，每个角度仅引用相关事实，分别给出读法。'
                 '证据只够一个就只交一个，完全不够就停下说明。尊重用户原意，不虚构年龄、关系、经历、地点。'
-                '每个角度的开头、转折、结尾各选不同的可见依据。'+(direct26.GUIDE.replace('，可交备选','') if guide else direct26.GUIDE)+guide,
+                '每个角度的开头、转折、结尾各选不同的可见依据。'+(direct26.GUIDE.replace('，可交备选','') if guide else direct26.GUIDE)+guide+
+                editorial28.GUIDE+'备选只放 readings 正文，开场仍用 connection.alternatives。',
                 next='一次 compose 交 facts 和 ideas。候选只是文字假设，不输出多版。')
 
 def similarity(a,b):
@@ -69,8 +70,10 @@ def _evaluate(req,cards,facts,idea):
     if not isinstance(rows,list) or not 3<=len(rows)<=36:raise ValueError('缺少三处独立依据')
     notes=[];cues={}
     for r in rows:
-        if not isinstance(r,dict) or set(r)-{'id','role','meaning','line','pressure','feeling','cue'}:
+        if not isinstance(r,dict) or set(r)-{'id','role','meaning','line','pressure','feeling','cue','options28'}:
             raise ValueError('读法不能改写观察或指定手法')
+        if r.get('role')=='hook' and 'options28' in r:
+            raise ValueError('开放选题的开场备选只放 connection.alternatives')
         k=text(r.get('id'),48)
         cue=text(r.get('cue'),32)
         if k not in facts or cue not in facts[k]['seen'] or not witnessed(cue,facts[k]['seen']):
@@ -128,7 +131,7 @@ def choose(req,cards,args):
     for idx,idea in enumerate(args['ideas']):
         try:valid.append(evaluate(req,cards,facts,idea))
         except ValueError as err:declined.append(dict(index=idx,reason=str(err)))
-    if not valid:raise ValueError('没有可支撑的选题，请复核观察。'+' / '.join(x['reason'] for x in declined))
+    if not valid:raise ValueError('沿用原 job 复核观察并重交 compose。'+' / '.join(dict.fromkeys(x['reason'] for x in declined)))
     valid.sort(key=lambda x:(-x[1]['fit'],x[1]['topic'],x[1]['viewer'],
                              x[1].get('resonance264',{}).get('line',''),tuple(x[1]['evidence'])))
     winner,first=valid[0]

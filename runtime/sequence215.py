@@ -146,6 +146,7 @@ def plan(data,pool,seconds,corrections):
             if len(seq)<2 or 'show' not in roles or len(roles-{'connect'})<2 or seq[-1]['role']=='connect':continue
             if not any(x['role']=='show' and x['action'] for x in seq):continue
             score+=3*(seq[-1]['role']=='response')+2*('use' in roles)+1.5*('show'==seq[0]['role'])
+            score+=seq[0].get('editorial28',{}).get('weight',0)
             if seq[-1]['role']=='response' and any(len(r['word'])>=2 and r['word'] in seq[-1]['t'] for r in seq if r['role']=='show'):
                 score+=2.4
             paths.append((score,seq,cost))

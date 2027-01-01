@@ -69,7 +69,9 @@ def understand(a):
         if no('字幕') or hit('纯画面无字'):unsupported.append('当前情绪叙事需要至少一句字幕')
     from potential263 import open_topic
     discover=not a.get('skill_path') and open_topic(raw)
-    return dict(recovery265=lane=='vlog',discover263=discover,resonance264=discover and lane in ('vlog','live'),version=VERSION,lane=lane,reason=reason,seconds=n,ceiling=cap,opening=hook,ending=end,
+    import editorial28,narrative284
+    return dict(narrative284=narrative284.preferences(t) if lane=='live' and a.get('screens') else None,
+                editorial28=editorial28.preferences(t),recovery265=lane=='vlog',discover263=discover,resonance264=discover and lane in ('vlog','live'),version=VERSION,lane=lane,reason=reason,seconds=n,ceiling=cap,opening=hook,ending=end,
                 restrained=restraint,avoid=sorted(set(avoid)),sfx=False,scope='explicit_files_only',
                 plan_only=stop,limits=unsupported)
 

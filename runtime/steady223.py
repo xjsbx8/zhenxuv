@@ -119,7 +119,7 @@ def prepare(cfg,events):
     import anchor223
     previous=region=None
     for e in events:
-        if not e.get('visual_span'):continue
+        if not e.get('visual_span') or e.get('insert284'):continue
         frames=proxy(cfg,e)
         p=plan(frames)
         head=warp(frames[0],p,0)

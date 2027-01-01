@@ -68,6 +68,48 @@ def probe(path,expected):
         return {}
 
 
+MAC_FONTS = {'sans': ('NotoSansSC-VF.ttf','Noto Sans SC'),
+             'serif': ('NotoSerifSC-VF.ttf','Noto Serif SC')}
+
+
+def mac_bundle():
+    root=MANIFEST.resolve().parent.parent/'fonts'
+    paths={}
+    for role,(filename,family) in MAC_FONTS.items():
+        path=root/filename
+        if not probe(path,family).get('commercial_safe'):
+            raise ValueError(f'随包字体缺失或未通过 OFL 校验，请重新解压 fonts/{filename}')
+        paths[role]=path
+    return paths
+
+
+def register_mac_fonts():
+    """Support the shipped dylib before its first, once-only font lookup."""
+    paths=mac_bundle()
+    cf=ct.CDLL('/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation')
+    core=ct.CDLL('/System/Library/Frameworks/CoreText.framework/CoreText')
+    url_for=cf.CFURLCreateFromFileSystemRepresentation
+    url_for.argtypes=[ct.c_void_p,ct.c_char_p,ct.c_long,ct.c_ubyte]
+    url_for.restype=ct.c_void_p
+    release=cf.CFRelease
+    release.argtypes=[ct.c_void_p]
+    release.restype=None
+    register=core.CTFontManagerRegisterFontsForURL
+    register.argtypes=[ct.c_void_p,ct.c_uint32,ct.c_void_p]
+    register.restype=ct.c_ubyte
+    for path in paths.values():
+        raw=os.fsencode(path)
+        url=url_for(None,raw,len(raw),0)
+        if not url:
+            raise ValueError(f'无法创建字体 URL {path}')
+        try:
+            # Already registered fonts also return false. Audit the selected
+            # file via fontFile in render_fonts, never trust registration alone.
+            register(url,1,None)  # kCTFontManagerScopeProcess
+        finally:
+            release(url)
+
+
 def mac_bytes(name):
     if not name:return b''
     try:

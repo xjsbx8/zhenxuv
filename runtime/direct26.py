@@ -3,6 +3,7 @@ import re
 from pathlib import Path
 import hashlib
 import work254
+import editorial28
 
 RULE='从可核实的动作和结果组织故事。保留表达观点的原声、人物反应和动作因果。只有真实证据才能对比或重组。以观众能读懂的细节为先，无法核实就保留现场。'
 EXCERPT=dict(id='native26',text=RULE)
@@ -21,7 +22,7 @@ def observe(req,cards):
     if req['intent26'].get('discover263'):
         import potential263
         return potential263.observe(req,cards)
-    return dict(intent26=req['intent26'],guide=GUIDE,format26=FORMAT,
+    return dict(intent26=req['intent26'],guide=GUIDE+editorial28.GUIDE+'非定稿开场也可给 options28。',format26=FORMAT,
                 next='核对观察图，phase=compose 交事实。无需 Skill。'+
                 ('当前候选少，优先讲清楚，不强拼环境。' if len(cards)<5 else '同时看动作、细节、静止时刻与不同环境。'))
 
@@ -35,6 +36,10 @@ def compile_facts(req,cards,args):
     if not isinstance(rows,list) or not 3<=len(rows)<=36:raise ValueError('请交 3–36 条不同画面观察')
     allowed=set(FORMAT['observations'][0])|{'motif'}
     notes=[];ids=set();policy=req['intent26']
+    changes=[]
+    if 'editorial28' in policy:
+        if not all(isinstance(row,dict) for row in rows):raise ValueError('每条观察须为对象')
+        rows,changes=editorial28.revise(rows,req['topic'],policy['editorial28'])
     for row in rows:
         if not isinstance(row,dict) or set(row)-allowed:raise ValueError('观察只收画面事实和叙事意图')
         k=text(row.get('id'),48)
@@ -74,7 +79,8 @@ def compile_facts(req,cards,args):
         elif n['motif'] and len(n['motif'])>=2 and witnessed(n['motif'],seen):
             n['visual']=dict(purpose='relate',safe=True,cue=n['motif'],why=detail)
         notes.append(n)
-    return dict(args,observations=sorted(notes,key=lambda x:x['id']),topic=req['topic'],cite=EXCERPT['id'])
+    return dict(args,observations=sorted(notes,key=lambda x:x['id']),topic=req['topic'],cite=EXCERPT['id'],
+                **({'choices28':changes} if changes else {}))
 
 def score(x,policy):
     if not policy:return 0.
@@ -150,6 +156,7 @@ def live_decide(data,shots,policy):
     for i,s in enumerate(shots):
         k,j=s.get('take'),s.get('first')
         report.append(dict(take=k,first=j,decision='preserve'))
+        beat=editorial28.speech_beat(data,s) if 'editorial28' in policy else {}
         if (s.get('document_context') or s.get('analysis206',{}).get('check_words')
                 or s.get('intent') in ('hold','pause','reaction') or s.get('visual_span')
                 or s.get('actions') or s.get('screen212') or s.get('proof19')
@@ -176,7 +183,7 @@ def live_decide(data,shots,policy):
         if acted and not showing:
             ranked['person_isolate']=2.7
             ranked['person_outline']=2.4
-        if 2<=len(token)<=7 and token in ''.join(s.get('captions',[])) and (acted or hand):
+        if not beat.get('quiet') and 2<=len(token)<=7 and token in ''.join(s.get('captions',[])) and (acted or hand):
             ranked['token_emphasis']=2.2
         for action,value in ranked.items():
             if action not in m.get('executable_actions',[]):continue

@@ -19,6 +19,10 @@ def compose(req,cards,brief):
     import vlog23_dialogue,direct26
     policy=req.get('intent26')
     decision=None
+    changes=[]
+    if policy and 'editorial28' in policy and 'choices28' in brief:
+        brief=brief.copy()
+        changes=brief.pop('choices28')
     if policy and policy.get('discover263') and 'decision263' in brief:
         brief=brief.copy()
         decision=brief.pop('decision263')
@@ -148,6 +152,11 @@ def compose(req,cards,brief):
         if angle.get('participation'):
             import vlog246
             connection['participation']=vlog246.check(angle,seq)
-    return dict(**({'decision263':decision} if decision else {}),**({'intent26':policy} if policy else {}),transfer=angle.get('transfer'),connection=connection,topic=req['topic'],intent=intent,arc=arc,cite=brief['cite'],provided=req['provided'],shots=shots,frames=total,
+    plan=dict(**({'decision263':decision} if decision else {}),**({'intent26':policy} if policy else {}),transfer=angle.get('transfer'),connection=connection,topic=req['topic'],intent=intent,arc=arc,cite=brief['cite'],provided=req['provided'],shots=shots,frames=total,
                 captions=captions,bpm={'reflect':72,'release':96,'quiet':64}[arc],sfx=False,
                 story=story.report(seq,total,captions) if expressive else None,callback=story.echo(seq[0],seq[-1]))
+    if policy and 'editorial28' in policy:
+        import editorial28
+        plan['review28']=editorial28.vlog_report(plan)
+        plan['review28']['changes']=[r for r in changes if any(s['id']==r['id'] for s in shots)]
+    return plan

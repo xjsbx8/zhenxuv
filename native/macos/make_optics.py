@@ -153,7 +153,13 @@ namespace {
   if(dladdr((const void*)&load_private_fonts,&info) && info.dli_fname){
    std::string dir=info.dli_fname;
    auto slash=dir.find_last_of('/');
-   if(slash!=std::string::npos) register_dir(dir.substr(0,slash+1)+"fonts");
+   if(slash!=std::string::npos){
+    const auto runtime=dir.substr(0,slash+1);
+    const auto bundled=runtime+"../fonts/";
+    register_file(bundled+"NotoSansSC-VF.ttf");
+    register_file(bundled+"NotoSerifSC-VF.ttf");
+    register_dir(runtime+"fonts"); // Legacy layout
+   }
   }
   if(const char *home=getenv("HOME")) register_dir(std::string(home)+"/Library/Fonts");
   register_dir("/Library/Fonts");
@@ -161,11 +167,11 @@ namespace {
  void init_commercial_fonts(){
   load_private_fonts();
   static const wchar_t * const SANS[]={
-   L"Source Han Sans SC",L"Noto Sans SC",L"Noto Sans CJK SC",
+   L"Noto Sans SC",L"Source Han Sans SC",L"Noto Sans CJK SC",
    L"HarmonyOS Sans SC",L"Alibaba PuHuiTi 3.0",L"Alibaba PuHuiTi 2.0",
    L"MiSans",L"OPPO Sans",L"Inter",L"Noto Sans",L"Liberation Sans",L"DejaVu Sans",nullptr};
   static const wchar_t * const SERIF[]={
-   L"Source Han Serif SC",L"Noto Serif SC",L"Noto Serif CJK SC",
+   L"Noto Serif SC",L"Source Han Serif SC",L"Noto Serif CJK SC",
    L"Source Han Sans SC",L"Noto Sans SC",L"DejaVu Serif",L"Liberation Serif",nullptr};
   static const wchar_t * const MONO[]={
    L"JetBrains Mono",L"Cascadia Mono",L"DejaVu Sans Mono",
@@ -313,5 +319,5 @@ if 'windows.h' in src or 'CreateFontW' in src or 'SRWLOCK' in src:
 src = src.replace('#include <CoreGraphics/CoreGraphics.h>\n',
                   '#include <CoreGraphics/CoreGraphics.h>\n#include <dlfcn.h>\n#include <dirent.h>\n#include <cstdlib>\n#include <cctype>\n')
 out = ROOT / 'native/macos/optics.mm'
-out.write_text(src, encoding='utf-8')
+out.write_text(src, encoding='utf-8', newline='\n')
 print('wrote', out, 'lines', src.count('\n')+1)
